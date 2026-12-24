@@ -42,7 +42,7 @@ async function toggle() {
     setTimeout(() => { if (!wanted && ctx) ctx.suspend(); }, 2500);
     return;
   }
-  starting = true; wanted = true; label(); startSensors();
+  starting = true; wanted = true; label(); dash.greet(); startSensors();
   try {
     if (!ctx) await openAudio(); else await ctx.resume();
     send({ type: 'start' }); lock();
@@ -125,6 +125,7 @@ function frame() {
   shown += (s.rpm - shown) * 0.45;
   dash.draw(s, shown, set.mode === 'gps' ? set.scale : 1);
   $('dash').classList.toggle('cutting', !!s.cut);
+  $('dash').classList.toggle('peak', s.running && s.rpm > engine.redline * 0.9);
   put('gear', s.gear > 0 ? String(s.gear) : 'N');
   put('rpm', String(Math.round(shown / 50) * 50)); put('speed', String(Math.round(s.v * 3.6)));
   const t = statusText(); if (t != null) say(t);

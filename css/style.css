@@ -1,25 +1,29 @@
 /* Cuadro oscuro y sobrio: el naranja solo marca aguja, zona roja y explosiones. */
+@font-face { font-family: Motor; src: url(../fonts/motor.ttf) format('truetype'); font-display: swap; }
 :root {
   --bg: #0b0c0d; --panel: #141617; --line: #2b2d2f; --mid: #9a9992; --ink: #e4e1d8; --hot: #ff5c22; --dim: 1;
-  --mono: ui-monospace, "SF Mono", Menlo, "Roboto Mono", Consolas, monospace;
+  --race: Motor, "DIN Alternate", Bahnschrift, sans-serif;
+  --text: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --cut: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
 }
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 body {
-  font: 500 15px/1.4 var(--mono); color: var(--ink); background: var(--bg); color-scheme: dark;
+  font: 500 15px/1.4 var(--text); color: var(--ink); background: var(--bg); color-scheme: dark;
   display: grid; grid-template-rows: 1fr auto; height: 100dvh;
   -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
 }
 [hidden] { display: none !important; }
 #dash { position: relative; overflow: hidden; min-height: 0; container-type: size; filter: brightness(var(--dim)); }
-#dial { position: absolute; inset: 0; width: 100%; height: 100%; }
+#dial { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; }
 
-.who, .status, .gear, .rpm, .speed { position: absolute; pointer-events: none; }
+.who, .status, .gear, .rpm, .speed { position: absolute; z-index: 2; pointer-events: none; }
+.who b, .gear b, .rpm b, .speed b, .gear span, .rpm span, .speed span, button, dialog h2, legend, #list h3, output, #list .car b { font-family: var(--race); font-weight: 400; }
 .who { left: max(3.5cqw, env(safe-area-inset-left)); top: 6cqh; width: 25.5cqw; }
-.who b { display: block; font-size: clamp(16px, 2.5cqw, 26px); line-height: 1.15; }
+.who b { display: block; font-size: clamp(17px, 2.3cqw, 30px); line-height: 1.12; }
 .who span { display: block; margin-top: 5px; font-size: 13px; line-height: 1.35; color: var(--mid); }
 .status { right: max(3.5cqw, env(safe-area-inset-right)); top: 6cqh; width: 25cqw; text-align: right; font-size: 13px; color: var(--mid); }
-.gear b, .speed b { display: block; font-weight: 700; line-height: .82; font-variant-numeric: tabular-nums; }
+.gear b, .speed b { display: block; line-height: .8; font-variant-numeric: tabular-nums; }
 .gear span, .speed span, .rpm span { font-size: 13px; color: var(--mid); }
 .gear { left: max(3.5cqw, env(safe-area-inset-left)); bottom: 5cqh; }
 .gear b { font-size: min(35cqh, 18cqw); margin-bottom: 8px; }
@@ -27,20 +31,23 @@ body {
 .speed b { font-size: min(30cqh, 14cqw); margin-bottom: 8px; }
 .rpm { left: 0; right: 0; bottom: 4cqh; text-align: center; }
 .rpm b { font-size: min(11cqh, 6cqw); font-variant-numeric: tabular-nums; margin-right: 6px; }
-.cutting .rpm b { color: var(--hot); }
-#engineBtn { position: absolute; left: 0; top: 0; width: 32%; height: 34%; min-height: 0; background: none; border: 0; }
+.gear b { transition: color .08s; }
+.peak .gear b, .cutting .rpm b { color: var(--hot); }
+#engineBtn { position: absolute; z-index: 3; clip-path: none; left: 0; top: 0; width: 32%; height: 34%; min-height: 0; background: none; border: 0; }
 #engineBtn:focus-visible { outline-offset: -6px; }
 #live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 button, select, input { font: inherit; color: inherit; }
-button { min-height: 54px; padding: 0 18px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); cursor: pointer; }
-button.main { border-color: var(--hot); font-weight: 700; }
+button { min-height: 54px; padding: 0 24px; border: 0; border-radius: 0; background: #202426; clip-path: var(--cut); font-size: 16px; cursor: pointer; font-family: var(--race); }
+button.main { background: var(--hot); color: #140803; }
 button:active, button.on { background: var(--ink); color: var(--bg); }
+#engineBtn:active { background: none; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+button:focus-visible { outline: 0; box-shadow: inset 0 0 0 3px var(--ink); }
 
-#controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; border-top: 1px solid var(--line); padding: 10px max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
-#controls > button.main { min-width: 140px; font-size: 18px; }
-#paddles, #pedals { display: flex; gap: 10px; }
+#controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; background: #101213; border-top: 2px solid var(--hot); padding: 10px max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+#controls > button.main { min-width: 160px; font-size: 21px; }
+#paddles, #pedals { display: flex; gap: 6px; }
 #paddles button { min-width: 68px; font-size: 26px; }
 #pedals button { min-width: 88px; }
 .hold { touch-action: none; }
@@ -50,19 +57,19 @@ input[type=range] { width: 100%; height: 44px; accent-color: var(--ink); }
 dialog { width: min(680px, 100vw); max-width: none; height: 100dvh; max-height: none; margin: 0 0 0 auto; border: 0; border-left: 1px solid var(--line); padding: 0 22px 28px; background: var(--bg); color: var(--ink); overflow-y: auto; overscroll-behavior: contain; -webkit-user-select: auto; user-select: auto; }
 dialog::backdrop { background: rgb(0 0 0 / .65); }
 dialog header { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; padding: max(12px, env(safe-area-inset-top)) 0 12px; background: var(--bg); }
-dialog h2 { font-size: 22px; line-height: 1.1; }
+dialog h2 { font-size: 28px; line-height: 1.1; }
 dialog footer { display: flex; gap: 10px; padding-top: 18px; }
 
-#list h3 { font-size: 14px; font-weight: 500; color: var(--mid); margin: 20px 0 6px; }
-#list .car { display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: center; width: 100%; min-height: 60px; padding: 8px 12px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; text-align: left; }
-#list .car b { display: block; font-size: 16px; line-height: 1.25; }
-#list .car span { font-size: 13px; color: var(--mid); }
+#list h3 { font-size: 17px; color: var(--hot); margin: 20px 0 6px; }
+#list .car { display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: center; width: 100%; min-height: 60px; padding: 8px 12px; border: 0; border-top: 1px solid var(--line); background: none; clip-path: none; text-align: left; }
+#list .car b { display: block; font-size: 18px; line-height: 1.25; }
+#list .car span { font: 500 13px/1.4 var(--text); color: var(--mid); }
 #list .car[aria-pressed=true] { background: var(--panel); box-shadow: inset 3px 0 var(--hot); }
 #list .car:active { background: var(--line); color: var(--ink); }
 #list .row { display: flex; gap: 6px; align-items: center; }
 
 fieldset { border: 0; padding: 0; margin: 24px 0 0; }
-legend { font-size: 17px; font-weight: 700; padding: 0 0 6px; }
+legend { font-size: 19px; padding: 0 0 6px; }
 form p { font-size: 13px; max-width: 62ch; margin: 2px 0 8px; color: var(--mid); }
 form label { display: block; }
 #sForm label:not(.range) { display: flex; align-items: center; gap: 12px; min-height: 46px; }

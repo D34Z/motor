@@ -46,6 +46,7 @@ Configúralo parado. No manejes el móvil mientras conduces.
 - `js/speed.js`: convierte el GPS de un dato por segundo en una velocidad continua, con ayuda del acelerómetro.
 - `js/dash.js`: el cuentavueltas y el dibujo del motor.
 - `js/app.js`, `css/style.css`, `index.html`: la pantalla.
+- `fonts/motor.ttf`: la letra, generada por `tools/make-font.mjs`.
 - `sw.js`: permite abrirla sin cobertura.
 
 Los coches creados y los ajustes se guardan solo en el móvil. La posición no sale de él.

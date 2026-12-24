@@ -7,7 +7,7 @@ const $ = (id) => document.getElementById(id);
 const now = () => performance.now() / 1000;
 
 /* ---------- datos guardados ---------- */
-const DEFAULTS = { engine: 'supra', mode: 'gps', style: 'normal', manual: false, scale: 1, sens: 1, imu: true, lag: false, pops: 1, cabin: 0.4, road: 0.7, volume: 0.8, audio: 'ambient', night: false };
+const DEFAULTS = { engine: 'supra', mode: 'gps', style: 'normal', manual: false, scale: 1, sens: 1, imu: true, lag: false, pops: 1, cabin: 0.4, road: 0.7, coast: 1, volume: 0.8, audio: 'ambient', night: false };
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* modo privado */ } };
 const set = { ...DEFAULTS, ...read('motor.ajustes', {}) };
@@ -20,7 +20,7 @@ let engine = cars().find((e) => e.id === set.engine) || ENGINES[0];
 // Sin etiquetas <audio> ni sesión multimedia: es lo que haría que el móvil parase Spotify.
 let ctx = null, node = null, wanted = false, starting = false;
 const send = (m) => node && node.port.postMessage(m);
-const audioSettings = () => { const { mode, style, manual, scale, sens, pops, cabin, road, volume } = set; return { mode: mode === 'demo' ? 'demo' : 'gps', style, manual, scale: mode === 'demo' ? 1 : scale, sens, pops, cabin, road, volume }; };
+const audioSettings = () => { const { mode, style, manual, scale, sens, pops, cabin, road, coast, volume } = set; return { mode: mode === 'demo' ? 'demo' : 'gps', style, manual, scale: mode === 'demo' ? 1 : scale, sens, pops, cabin, road, coast, volume }; };
 
 async function openAudio() {
   if ('audioSession' in navigator) { try { navigator.audioSession.type = set.audio; } catch { /* no admitido */ } }
@@ -272,7 +272,7 @@ $('delCar').onclick = () => {
 
 /* ---------- inicio ---------- */
 paintFace(); layoutControls(); label(); say('Elige motor y ajustes antes de ponerte en marcha'); requestAnimationFrame(frame);
-const VERSION = 8; // la misma que en sw.js
+const VERSION = 9; // la misma que en sw.js
 $('version').textContent = `Versión ${VERSION}, ${ENGINES.length} motores.`;
 const sw = isSecureContext ? navigator.serviceWorker : null;
 if (sw) {

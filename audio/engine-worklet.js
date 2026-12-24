@@ -245,7 +245,7 @@ class EngineSynth {
           const rough = 0.05 + 0.2 * (e.rough || 1) * (1 - load) * (1 - load) * (0.4 + 0.6 * slow);
           let a = (0.2 + 0.8 * load) * this.trimCyl[i] * (1 + rough * rng.next());
           if (rotary && load < 0.12 && rng.uni() < 0.22) a *= 0.15;           // fallo de ralentí del rotativo
-          if (overrun > 0.5) a *= rng.uni() < 0.45 ? 0.12 : 0.55;              // corte de inyección en retención
+          if (overrun > 0.5) a *= rng.uni() < 0.35 ? 0.35 : 1.1;              // corte de inyección en retención
           this.A[i] = a;
           if (overrun > 0.5 && x > 0.33 && this.popWait <= 0) {
             const pr = e.pops * this.mix.pops * 0.16 * Math.min(1, x * 1.4) * overrun;
@@ -569,7 +569,7 @@ class EngineProcessor extends Base {
     const { engine, settings } = o.processorOptions;
     this.synth = new EngineSynth(this.fs, engine); this.drive = new DriveModel(engine);
     this.vol = 0.8; this.volS = 0; this.mute = false; this.road = 0; this.fade = 1; this.next = null;
-    this.rpmA = 0; this.loadA = 0; this.tick = 0; this.peak = 0;
+    this.rpmA = 0; this.loadA = 0; this.tick = 0; this.peak = 0; this.coast = 1; this.env = 0.02; this.lowL = 0; this.lowR = 0;
     this.apply(settings || {});
     this.port.onmessage = (ev) => this.message(ev.data);
   }
@@ -580,6 +580,7 @@ class EngineProcessor extends Base {
     if (s.cabin !== undefined) this.synth.mix.cabin = s.cabin;
     if (s.volume !== undefined) this.vol = s.volume;
     if (s.road !== undefined) this.road = s.road;
+    if (s.coast !== undefined) this.coast = s.coast;
   }
   message(m) {
     const d = this.drive;
@@ -599,15 +600,21 @@ class EngineProcessor extends Base {
     if (d.shiftPop) { d.shiftPop = 0; if (s.e.pops * s.mix.pops > 0) s.pop(0.55 * Math.min(1.2, 0.4 + s.e.pops), 0); }
     const r0 = this.rpmA, l0 = this.loadA, r1 = d.rpm, l1 = d.load, shaft = d.gear > 0 ? d.shaft() / s.e.gears[d.gear - 1] : 0;
     // sube con la velocidad para tapar el ruido de rodadura
-    const target = this.mute ? 0 : this.vol * this.vol * (1 + this.road * clamp(d.v / 33, 0, 1.3));
+    const target = this.mute ? 0 : this.vol * this.vol * (1 + this.road * clamp(d.v / 33, 0, 1.3)) * (1 + (this.coast - 1) * d.overrun);
     const kV = 1 - Math.exp(-1 / (0.06 * fs)), kF = 1 / (0.05 * fs);
+    // nivelador: acerca los momentos flojos (crucero, retención) a los fuertes. Mide sin los graves, que el oído nota menos
+    const kLow = 1 - Math.exp(-TAU * 160 / fs), kEnv = 1 / (0.09 * fs);
+    const lift = Math.min(4.5, Math.pow(0.17 / Math.sqrt(this.env + 1e-6), 0.62)), lift0 = this.lift ?? lift; this.lift = lift;
     const silent = d.rpm < 1 && !d.ign;
     for (let i = 0; i < N; i++) {
       const t = i / N;
       s.sample(r0 + (r1 - r0) * t, l0 + (l1 - l0) * t, d.cut, shaft, d.overrun);
       this.volS += kV * (target - this.volS);
       this.fade = clamp(this.fade + (this.next ? -kF : kF), 0, 1);
-      const g = this.volS * this.fade * 1.25;
+      this.lowL += kLow * (s.L - this.lowL); this.lowR += kLow * (s.R - this.lowR);
+      const hL = s.L - this.lowL, hR = s.R - this.lowR;
+      this.env += kEnv * ((hL * hL + hR * hR) * 0.5 - this.env);
+      const g = this.volS * this.fade * (lift0 + (lift - lift0) * t) * 1.9;
       const a = Math.tanh(s.L * g), b = Math.tanh(s.R * g);
       L[i] = silent ? a * (1 - t) : a; if (R !== L) R[i] = silent ? b * (1 - t) : b;
       const p = Math.abs(a); if (p > this.peak) this.peak = p;

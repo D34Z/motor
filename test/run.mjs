@@ -110,4 +110,6 @@ console.log('Commander simulado');
   const d = new DriveModel(ENGINES[0]); d.start(); d.vT = 20; d.real = 0.2; const run = (s) => { for (let t = 0; t < s; t += 0.00267) d.step(0.00267); };
   run(6); d.real = 1; run(0.2); check(d.demand > 0.9, 'el pedal no llega al momento'); d.real = 0; run(0.2); check(d.demand < 0.1, 'soltar el pedal no se nota'); run(3); check(d.demand > 0.03 && d.demand < 0.5, 'control de crucero sin gas');
 }
+{ const { readFileSync } = await import('node:fs'), at = (f, r) => readFileSync(new URL(f, import.meta.url), 'utf8').match(r)?.[1];
+  check(at('../sw.js', /'motor-(\d+)'/) === at('../js/app.js', /VERSION = (\d+)/), 'la versión de sw.js y la de app.js no coinciden'); }
 console.log(bad ? `\n${bad} fallos` : '\nTodo correcto'); process.exit(bad ? 1 : 0);

@@ -272,4 +272,32 @@ $('delCar').onclick = () => {
 
 /* ---------- inicio ---------- */
 paintFace(); layoutControls(); label(); say('Elige motor y ajustes antes de ponerte en marcha'); requestAnimationFrame(frame);
-if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+const VERSION = 8; // la misma que en sw.js
+$('version').textContent = `Versión ${VERSION}, ${ENGINES.length} motores.`;
+const sw = isSecureContext ? navigator.serviceWorker : null;
+if (sw) {
+  const had = !!sw.controller; let fresh = false;
+  // al llegar una versión nueva se recarga sola, pero nunca con el motor en marcha ni con un menú abierto
+  const reload = () => { if (fresh && !wanted && !starting && !document.querySelector('dialog[open]')) { fresh = false; location.reload(); } };
+  sw.addEventListener('controllerchange', () => { fresh = had; reload(); }); setInterval(reload, 3000);
+  sw.register('sw.js', { updateViaCache: 'none' }).then((r) => { document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); }); }).catch(() => {});
+}
+$('update').onclick = async () => {
+  const say = (t) => { $('version').textContent = t; };
+  $('update').disabled = true; say('Buscando la última versión.');
+  try {
+    const last = +(await (await fetch(`sw.js?nueva=${Date.now()}`, { cache: 'no-store' })).text()).match(/'motor-(\d+)'/)[1];
+    if (last === VERSION) say(`Ya tienes la última, la ${VERSION}, con ${ENGINES.length} motores.`);
+    else if (wanted) say(`Hay una versión nueva, la ${last}. Para el motor y vuelve a pulsar.`);
+    else {
+      say(`Instalando la versión ${last}.`);
+      const r = sw && await sw.getRegistration();
+      if (r) {
+        await r.update(); const w = r.installing;
+        if (w) await new Promise((ok, no) => { w.onstatechange = () => { if (w.state === 'activated') ok(); if (w.state === 'redundant') no(); }; });
+      } else await Promise.all(['./', 'css/style.css', 'js/app.js', 'js/engines.js', 'js/speed.js', 'js/dash.js', 'js/commander.js', 'audio/engine-worklet.js'].map((f) => fetch(f, { cache: 'reload' })));
+      location.reload();
+    }
+  } catch { say('No se ha podido actualizar. Comprueba la conexión e inténtalo otra vez.'); }
+  $('update').disabled = false;
+};

@@ -1,8 +1,8 @@
 // Guarda la app para que abra sin cobertura. Sirve lo guardado y lo actualiza por detrás:
 // tras subir cambios a GitHub, la segunda vez que abras ya estarán.
-const CACHE = 'motor-4';
+const CACHE = 'motor-5';
 const FILES = ['./', 'index.html', 'css/style.css', 'fonts/motor.ttf', 'js/app.js', 'js/engines.js', 'js/speed.js', 'js/dash.js', 'audio/engine-worklet.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
-self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
+self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('motor-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;

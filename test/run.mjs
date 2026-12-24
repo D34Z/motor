@@ -72,4 +72,15 @@ for (const [name, imu, coords] of [['solo GPS', false, false], ['GPS y aceleróm
   console.log(' ', name.padEnd(26), `error medio ${rms.toFixed(1)} km/h, máximo ${(max * 3.6).toFixed(1)}, confianza ${k.axis.conf.toFixed(2)}`);
   check(rms < (coords ? 9 : 5), name); if (imu) check(k.axis.conf > 0.55, 'el eje no se aprende');
 }
+console.log('Corrección del retraso del GPS');
+for (const lag of [0.4, 0.8, 1.2, 1.7]) {
+  const k = new SpeedTracker(); k.fixLag = true; let err = 0, n = 0; const route = (t) => profile(t % 66), axis = [0.36, -0.48, 0.8];
+  for (let i = 0; i < 198 * 50; i++) {
+    const t = i / 50, a = (route(t + 0.01) - route(t - 0.01)) / 0.02; k.motion(...axis.map((c) => c * a + rnd() * 0.8), t);
+    if (i % 50 === 0) k.gps({ speed: Math.max(0, route(Math.max(0, t - lag)) + rnd() * 0.4), lat: 40, lon: 0, accuracy: 5, t });
+    const e = k.step(t); if (t > 72) { err += (e - route(t)) ** 2; n++; }
+  }
+  const rms = Math.sqrt(err / n) * 3.6; console.log(`  real ${lag} s, medido ${k.delay} s, error medio ${rms.toFixed(1)} km/h`);
+  check(k.delay != null && Math.abs(k.delay - lag) <= 0.25 && rms < 3, `retraso ${lag}`);
+}
 console.log(bad ? `\n${bad} fallos` : '\nTodo correcto'); process.exit(bad ? 1 : 0);

@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 const now = () => performance.now() / 1000;
 
 /* ---------- datos guardados ---------- */
-const DEFAULTS = { engine: 'supra', mode: 'gps', style: 'normal', manual: false, scale: 1, sens: 1, imu: true, pops: 1, cabin: 0.4, road: 0.7, volume: 0.8, audio: 'ambient', night: false };
+const DEFAULTS = { engine: 'supra', mode: 'gps', style: 'normal', manual: false, scale: 1, sens: 1, imu: true, lag: false, pops: 1, cabin: 0.4, road: 0.7, volume: 0.8, audio: 'ambient', night: false };
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* modo privado */ } };
 const set = { ...DEFAULTS, ...read('motor.ajustes', {}) };
@@ -68,7 +68,7 @@ const onMotion = (e) => { const a = e.acceleration; if (a && a.x != null) tracke
 
 function startSensors() {
   if (set.mode !== 'gps') return;
-  tracker = new SpeedTracker(); tracker.useImu = set.imu; gpsError = '';
+  tracker = new SpeedTracker(); tracker.useImu = set.imu; tracker.fixLag = set.lag; gpsError = '';
   if (!('geolocation' in navigator)) gpsError = 'Este navegador no da la posición.';
   else watch = navigator.geolocation.watchPosition((p) => {
     gpsError = '';
@@ -109,6 +109,7 @@ function paintFace() {
 }
 
 const say = (t) => { put('status', t); if ($('live').textContent !== t) $('live').textContent = t; };
+const seconds = (x) => `${x.toFixed(1).replace('.', ',')} s`;
 function statusText() {
   if (!wanted) return null;
   if (set.mode === 'demo') return 'Modo de prueba';
@@ -116,6 +117,8 @@ function statusText() {
   const age = tracker.age(now());
   if (age === Infinity) return 'Esperando la primera posición';
   if (age > 4) return 'Sin señal GPS';
+  if (tracker.delay != null) return `Retraso corregido, ${seconds(tracker.delay)}`;
+  if (set.lag) return 'GPS, midiendo el retraso';
   return tracker.fused ? 'GPS y acelerómetro' : 'GPS';
 }
 
@@ -183,6 +186,13 @@ function fillSettings() {
   }
   $('imuState').textContent = !wanted || set.mode !== 'gps' ? 'Aprende solo hacia dónde apunta el móvil tras unas cuantas aceleraciones y frenadas. Déjalo fijo en un soporte.'
     : tracker.fused ? 'Funcionando.' : tracker.imu.length ? 'Aprendiendo la posición del móvil. Necesita unas cuantas aceleraciones y frenadas.' : 'No llegan datos del acelerómetro.';
+  $('lagState').textContent = lagText();
+}
+function lagText() {
+  if (!set.lag) return 'Para cuando el motor suena por detrás del coche. Necesita el acelerómetro y el móvil fijo en un soporte. En la pantalla del Tesla no hace falta.';
+  if (!wanted || set.mode !== 'gps') return 'Se medirá al conducir, con unas cuantas aceleraciones y frenadas.';
+  if (tracker.delay != null) return `Funcionando. Tu GPS llega ${seconds(tracker.delay)} tarde.`;
+  return tracker.imu.length ? 'Midiendo el retraso. Necesita unas cuantas aceleraciones y frenadas.' : 'No llegan datos del acelerómetro, así que no se puede corregir.';
 }
 $('mixSet').hidden = !('audioSession' in navigator);
 $('open').onclick = () => { fillSettings(); $('settings').showModal(); };
@@ -190,10 +200,12 @@ sf.onsubmit = (e) => e.preventDefault();
 sf.oninput = (e) => {
   const el = e.target, was = set[el.name];
   set[el.name] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value;
+  if (el.name === 'lag' && set.lag) set.imu = true; // uno necesita al otro
+  if (el.name === 'imu' && !set.imu) set.lag = false;
   save(); layoutControls(); fillSettings();
   send({ type: 'settings', settings: audioSettings() });
   if (el.name === 'night') paintFace();
-  if ((el.name === 'mode' || el.name === 'imu') && wanted) { stopSensors(); startSensors(); }
+  if ((el.name === 'mode' || el.name === 'imu' || el.name === 'lag') && wanted) { stopSensors(); startSensors(); }
   if (el.name === 'audio' && was !== set.audio && ctx) { stopSensors(); releaseLock(); closeAudio(); toggle(); }
 };
 

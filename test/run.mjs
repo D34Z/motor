@@ -1,0 +1,75 @@
+// node test/run.mjs   Pruebas sin navegador: sonido, caja de cambios y estimador de velocidad.
+import { load } from './load.mjs';
+import { ENGINES, LAYOUTS, buildCustom, tyreRadius } from '../js/engines.js';
+import { SpeedTracker } from '../js/speed.js';
+
+const { EngineSynth, DriveModel, STYLES } = load();
+let bad = 0;
+const check = (ok, msg) => { if (!ok) { bad++; console.log('  FALLO', msg); } };
+
+// --- recorrido: parado, 0 a 120, crucero, frenada hasta 0 ---
+const profile = (t) => {
+  if (t < 6) return 0;
+  if (t < 20) return 33.3 * Math.sin(((t - 6) / 14) * Math.PI / 2);
+  if (t < 50) return 33.3 + 0.35 * Math.sin(t * 0.9);
+  if (t < 60) return 33.3 * (1 - (t - 50) / 10);
+  return 0;
+};
+
+console.log('Caja de cambios');
+for (const e of ENGINES) for (const style of Object.keys(STYLES)) {
+  const d = new DriveModel(e); d.style = style; d.start();
+  let up = 0, down = 0, cruise = 0, last = 0, maxG = 0, maxR = 0, nan = 0;
+  for (let t = 0; t < 66; t += 0.00267) {
+    d.vT = profile(t); d.step(0.00267);
+    if (d.gear !== last) { if (d.gear > last) up++; else down++; if (t > 27 && t < 49) cruise++; last = d.gear; }
+    maxG = Math.max(maxG, d.gear); maxR = Math.max(maxR, d.rpm); if (!Number.isFinite(d.rpm)) nan++;
+  }
+  if (style === 'normal') console.log(' ', e.id.padEnd(10), `sube ${up}, baja ${down}, marcha máx. ${maxG} de ${e.gears.length}, rpm máx. ${Math.round(maxR)}, final ${Math.round(d.rpm)}`);
+  check(!nan, `${e.id} ${style}: rpm no válidas`);
+  check(cruise <= 1, `${e.id} ${style}: ${cruise} cambios en crucero`);
+  check(maxR <= e.redline * 1.02, `${e.id} ${style}: pasa del corte`);
+  check(d.gear === 0 && Math.abs(d.rpm - e.idle) < e.idle * 0.15, `${e.id} ${style}: no vuelve al ralentí (${d.gear}, ${Math.round(d.rpm)})`);
+}
+
+console.log('Banco de pruebas a fondo');
+for (const e of ENGINES) {
+  const d = new DriveModel(e); d.mode = 'demo'; d.style = 'sport'; d.start();
+  let t100 = null, seen = new Set();
+  for (let t = 0; t < 60; t += 0.00267) { d.pedal = t > 2 ? 1 : 0; d.step(0.00267); seen.add(d.gear); if (t100 == null && d.v > 27.8) t100 = t - 2; }
+  console.log(' ', e.id.padEnd(10), `0 a 100 en ${t100 ? t100.toFixed(1) : '--'} s, marchas ${[...seen].join(' ')}, punta ${Math.round(d.v * 3.6)} km/h`);
+  check(t100 != null, `${e.id}: no llega a 100`);
+}
+
+console.log('Sonido');
+for (const e of ENGINES) {
+  const s = new EngineSynth(48000, e); let peak = 0, nan = 0;
+  for (let i = 0; i < 24000; i++) {
+    const u = i / 24000; s.sample(e.idle + (e.redline - e.idle) * u, i < 16000 ? 1 : 0, u > 0.95, 3000, i < 16000 ? 0 : 1);
+    if (!Number.isFinite(s.L + s.R)) nan++; peak = Math.max(peak, Math.abs(s.L));
+  }
+  check(!nan && peak > 0.05 && peak < 6, `${e.id}: pico ${peak}`);
+}
+for (const layout of Object.keys(LAYOUTS)) {
+  const e = buildCustom({ id: 'x', name: 'x', layout, idle: 850, redline: 6500, torque: 250, mass: 1300, gears: [3.6, 2, 1.4, 1, 0.8], final: 3.9, wheel: 0.31, box: 'manual', muffler: 0.3, pops: 0.3, induction: 'turbo' });
+  const s = new EngineSynth(48000, e); for (let i = 0; i < 9600; i++) s.sample(3000, 0.7, false, 0, 0); check(Number.isFinite(s.L), layout);
+}
+check(Math.abs(tyreRadius('205/55 R16') - 0.306) < 0.003, 'radio de neumático');
+
+console.log('Velocidad por GPS a 1 Hz con ruido y 0,35 s de retraso');
+const rnd = (() => { let s = 7; return () => { s = (s * 16807) % 2147483647; return s / 2147483647 - 0.5; }; })();
+for (const [name, imu, coords] of [['solo GPS', false, false], ['GPS y acelerómetro', true, false], ['GPS sin dato de velocidad', false, true]]) {
+  const k = new SpeedTracker(); let err = 0, max = 0, n = 0, jump = 0, prev = 0, x = 0;
+  const route = (t) => profile(t % 66); // tres vueltas: el eje se aprende en la primera
+  const axis = [0.36, -0.48, 0.8];
+  for (let i = 0; i < 198 * 50; i++) {
+    const t = i / 50, v = route(t), a = (route(t + 0.01) - route(t - 0.01)) / 0.02; x += v / 50;
+    if (imu) k.motion(...axis.map((c) => c * a + rnd() * 0.8), t);
+    if (i % 50 === 0) k.gps({ speed: coords ? null : Math.max(0, route(t - 0.35) + rnd() * 0.4), lat: 40 + (x + rnd() * 2) / 111195, lon: 0, accuracy: 5, t });
+    const e = k.step(t); if (t > 72) { err += (e - v) ** 2; max = Math.max(max, Math.abs(e - v)); n++; jump = Math.max(jump, Math.abs(e - prev)); } prev = e;
+  }
+  const rms = Math.sqrt(err / n) * 3.6;
+  console.log(' ', name.padEnd(26), `error medio ${rms.toFixed(1)} km/h, máximo ${(max * 3.6).toFixed(1)}, confianza ${k.axis.conf.toFixed(2)}`);
+  check(rms < (coords ? 9 : 5), name); if (imu) check(k.axis.conf > 0.55, 'el eje no se aprende');
+}
+console.log(bad ? `\n${bad} fallos` : '\nTodo correcto'); process.exit(bad ? 1 : 0);

@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Motor</title>
+<meta name="description" content="El sonido de otro motor en tu coche, al ritmo de tu velocidad real.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0c0d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Motor">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main id="dash">
+  <canvas id="dial" aria-hidden="true"></canvas>
+  <div class="who"><b data-f="name"></b><span data-f="spec"></span></div>
+  <p class="status" data-f="status"></p>
+  <div class="gear"><b data-f="gear">N</b><span>marcha</span></div>
+  <div class="rpm"><b data-f="rpm">0</b><span>rpm</span></div>
+  <div class="speed"><b data-f="speed">0</b><span>km/h</span></div>
+  <button id="engineBtn" aria-haspopup="dialog"></button>
+  <p id="live" role="status"></p>
+</main>
+
+<nav id="controls" aria-label="Mandos">
+  <button id="start" class="main">Arrancar</button>
+  <button id="rev" class="hold">Acelerar en parado</button>
+  <div id="paddles" hidden><button id="down" aria-label="Bajar marcha">−</button><button id="up" aria-label="Subir marcha">+</button></div>
+  <div id="pedals" hidden><button id="brake" class="hold">Freno</button><button id="gas" class="hold">Gas</button></div>
+  <label class="vol"><span>Volumen</span><input id="volume" type="range" min="0" max="1" step="0.01"></label>
+  <button id="open">Ajustes</button>
+</nav>
+
+<dialog id="garage" aria-labelledby="gTitle">
+  <header><h2 id="gTitle">Elige motor</h2><button data-close>Cerrar</button></header>
+  <div id="list"></div>
+  <footer><button id="newCar" class="main">Crear mi coche</button></footer>
+</dialog>
+
+<dialog id="settings" aria-labelledby="sTitle">
+  <header><h2 id="sTitle">Ajustes</h2><button data-close>Cerrar</button></header>
+  <form id="sForm">
+    <fieldset><legend>Origen de la velocidad</legend>
+      <label><input type="radio" name="mode" value="gps"> GPS del móvil</label>
+      <label><input type="radio" name="mode" value="demo"> Probar sin coche, con pedales</label>
+    </fieldset>
+    <fieldset><legend>Cuándo cambia de marcha</legend>
+      <label><input type="radio" name="style" value="calm"> Tranquilo</label>
+      <label><input type="radio" name="style" value="normal"> Normal</label>
+      <label><input type="radio" name="style" value="sport"> Deportivo</label>
+      <label><input type="radio" name="style" value="track"> Circuito, cerca del corte</label>
+      <label class="line"><input type="checkbox" name="manual"> Cambiar yo con los botones + y −</label>
+    </fieldset>
+    <fieldset><legend>Respuesta</legend>
+      <label class="range"><span>Velocidad que oye el motor</span><output></output><input type="range" name="scale" min="1" max="3" step="0.1"></label>
+      <p>A ×2, ir a 50 km/h suena como ir a 100. Útil con motores de marchas muy largas.</p>
+      <label class="range"><span>Sensibilidad del acelerador</span><output></output><input type="range" name="sens" min="0.5" max="2" step="0.1"></label>
+      <label class="line"><input type="checkbox" name="imu"> Usar el acelerómetro para reaccionar antes que el GPS</label>
+      <p id="imuState"></p>
+    </fieldset>
+    <fieldset><legend>Sonido</legend>
+      <label class="range"><span>Petardeos al soltar gas</span><output></output><input type="range" name="pops" min="0" max="2" step="0.1"></label>
+      <label class="range"><span>De fuera a dentro del coche</span><output></output><input type="range" name="cabin" min="0" max="1" step="0.05"></label>
+      <label class="range"><span>Subir volumen con la velocidad</span><output></output><input type="range" name="road" min="0" max="2" step="0.1"></label>
+    </fieldset>
+    <fieldset id="mixSet"><legend>Junto a otras aplicaciones</legend>
+      <label><input type="radio" name="audio" value="ambient"> Mezclar con Spotify y otras</label>
+      <label><input type="radio" name="audio" value="playback"> Solo el motor, aunque el iPhone esté en silencio</label>
+      <p>Al cambiar esto se reinicia el sonido.</p>
+    </fieldset>
+    <fieldset><legend>Pantalla</legend>
+      <label class="line"><input type="checkbox" name="night"> Atenuar para conducir de noche</label>
+    </fieldset>
+  </form>
+</dialog>
+
+<dialog id="editor" aria-labelledby="eTitle">
+  <header><h2 id="eTitle">Mi coche</h2><button data-close>Cerrar</button></header>
+  <form id="eForm" novalidate>
+    <label>Nombre<input name="name" required maxlength="40" placeholder="Mi coche"></label>
+    <div class="pair">
+      <label>Motor<select name="layout"></select></label>
+      <label>Sobrealimentación<select name="induction"><option value="na">Atmosférico</option><option value="turbo">Turbo</option><option value="super">Compresor</option></select></label>
+    </div>
+    <label class="line"><input type="checkbox" name="diesel"> Diésel</label>
+    <div class="pair">
+      <label>Ralentí, rpm<input name="idle" type="number" inputmode="numeric" min="400" max="6000"></label>
+      <label>Corte, rpm<input name="redline" type="number" inputmode="numeric" min="1500" max="20000"></label>
+      <label>Par, Nm<input name="torque" type="number" inputmode="numeric" min="30" max="4000"></label>
+      <label>Peso, kg<input name="mass" type="number" inputmode="numeric" min="100" max="40000"></label>
+    </div>
+    <label>Relaciones de cambio, de primera a última<input name="gears" inputmode="text" placeholder="3,78  2,06  1,36  0,97  0,77"></label>
+    <div class="pair">
+      <label>Grupo final<input name="final" inputmode="decimal"></label>
+      <label>Neumático<input name="tyre" placeholder="205/55 R16"></label>
+      <label>Caja<select name="box"><option value="manual">Manual</option><option value="dct">Doble embrague</option><option value="auto">Automática</option><option value="seq">Secuencial</option></select></label>
+      <label>Escape<select name="muffler"><option value="0.5">De serie</option><option value="0.25">Deportivo</option><option value="0.05">Libre</option></select></label>
+    </div>
+    <p id="eErr" role="alert"></p>
+    <footer><button type="submit" class="main">Guardar coche</button><button type="button" id="delCar">Borrar coche</button></footer>
+  </form>
+</dialog>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

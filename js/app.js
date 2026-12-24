@@ -1,6 +1,7 @@
 import { ENGINES, LAYOUTS, BOX_NAMES, buildCustom, tyreRadius } from './engines.js';
 import { SpeedTracker } from './speed.js';
 import { Dash } from './dash.js';
+import { Commander } from './commander.js';
 
 const $ = (id) => document.getElementById(id);
 const now = () => performance.now() / 1000;
@@ -19,7 +20,7 @@ let engine = cars().find((e) => e.id === set.engine) || ENGINES[0];
 // Sin etiquetas <audio> ni sesión multimedia: es lo que haría que el móvil parase Spotify.
 let ctx = null, node = null, wanted = false, starting = false;
 const send = (m) => node && node.port.postMessage(m);
-const audioSettings = () => { const { mode, style, manual, scale, sens, pops, cabin, road, volume } = set; return { mode, style, manual, scale: mode === 'gps' ? scale : 1, sens, pops, cabin, road, volume }; };
+const audioSettings = () => { const { mode, style, manual, scale, sens, pops, cabin, road, volume } = set; return { mode: mode === 'demo' ? 'demo' : 'gps', style, manual, scale: mode === 'demo' ? 1 : scale, sens, pops, cabin, road, volume }; };
 
 async function openAudio() {
   if ('audioSession' in navigator) { try { navigator.audioSession.type = set.audio; } catch { /* no admitido */ } }
@@ -38,7 +39,7 @@ function closeAudio() { if (ctx) ctx.close(); ctx = node = null; state = IDLE; w
 async function toggle() {
   if (starting) return;
   if (wanted) {
-    wanted = false; send({ type: 'stop' }); stopSensors(); releaseLock(); label();
+    wanted = false; send({ type: 'stop' }); stopSensors(); com.close(); releaseLock(); label();
     setTimeout(() => { if (!wanted && ctx) ctx.suspend(); }, 2500);
     return;
   }
@@ -63,11 +64,14 @@ document.addEventListener('visibilitychange', () => {
 });
 
 /* ---------- velocidad ---------- */
+const phoneId = () => { let id = read('motor.movil', null); if (!id) { id = `{${crypto.randomUUID()}}`; write('motor.movil', id); } return id; };
+const com = new Commander(isSecureContext ? phoneId() : '');
 let tracker = new SpeedTracker(), watch = null, gpsError = '', clockOffset = null;
 const onMotion = (e) => { const a = e.acceleration; if (a && a.x != null) tracker.motion(a.x, a.y, a.z, now()); };
 
 function startSensors() {
-  if (set.mode !== 'gps') return;
+  if (set.mode === 'demo') return;
+  if (set.mode === 'commander' && Commander.supported && (com.device || navigator.userActivation?.isActive !== false)) com.open(); // el GPS queda de reserva
   tracker = new SpeedTracker(); tracker.useImu = set.imu; tracker.fixLag = set.lag; gpsError = '';
   if (!('geolocation' in navigator)) gpsError = 'Este navegador no da la posición.';
   else watch = navigator.geolocation.watchPosition((p) => {
@@ -75,6 +79,7 @@ function startSensors() {
     // la hora del dato es más fiable que la de llegada, pasada a nuestro reloj
     const raw = p.timestamp / 1000, off = now() - raw;
     clockOffset = clockOffset == null || Math.abs(off - clockOffset) > 5 ? off : Math.min(off, clockOffset + 0.01);
+    if (p.coords.speed != null && p.coords.accuracy < 30) com.car.check(p.coords.speed, com.now());
     tracker.gps({ speed: p.coords.speed, lat: p.coords.latitude, lon: p.coords.longitude, accuracy: p.coords.accuracy, t: raw + clockOffset });
   }, (e) => { gpsError = e.code === 1 ? 'Sin permiso de ubicación. Actívalo para esta web en los ajustes del navegador.' : 'Buscando satélites. Pon el móvil con vista al cielo.'; },
   { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
@@ -87,8 +92,9 @@ function startSensors() {
 function stopSensors() { if (watch != null) navigator.geolocation.clearWatch(watch); watch = null; removeEventListener('devicemotion', onMotion); }
 
 setInterval(() => {
-  if (!wanted || set.mode !== 'gps') return;
+  if (!wanted || set.mode === 'demo') return;
   const t = now(); let v = tracker.step(t);
+  if (set.mode === 'commander' && com.live()) return send({ type: 'speed', v: com.speed, pedal: com.throttle });
   if (tracker.age(t) > 25) v = 0; // sin GPS mucho tiempo: vuelve al ralentí
   send({ type: 'speed', v });
 }, 40);
@@ -113,6 +119,12 @@ const seconds = (x) => `${x.toFixed(1).replace('.', ',')} s`;
 function statusText() {
   if (!wanted) return null;
   if (set.mode === 'demo') return 'Modo de prueba';
+  if (set.mode === 'commander') {
+    if (com.live()) return com.throttle == null ? 'Commander' : 'Commander, con pedal';
+    if (!Commander.supported) return 'Este navegador no admite el Commander, usando GPS';
+    if (com.state === 'wait') return com.text;
+    if (com.state === 'on') return 'Commander conectado, esperando datos';
+  }
   if (gpsError) return gpsError;
   const age = tracker.age(now());
   if (age === Infinity) return 'Esperando la primera posición';
@@ -126,7 +138,7 @@ function frame() {
   requestAnimationFrame(frame);
   const s = state;
   shown += (s.rpm - shown) * 0.45;
-  dash.draw(s, shown, set.mode === 'gps' ? set.scale : 1);
+  dash.draw(s, shown, set.mode !== 'demo' ? set.scale : 1);
   $('dash').classList.toggle('cutting', !!s.cut);
   $('dash').classList.toggle('peak', s.running && s.rpm > engine.redline * 0.9);
   put('gear', s.gear > 0 ? String(s.gear) : 'N');
@@ -184,13 +196,20 @@ function fillSettings() {
     if (el.type === 'radio') el.checked = set[el.name] === el.value; else if (el.type === 'checkbox') el.checked = set[el.name]; else el.value = set[el.name];
     if (el.type === 'range') el.parentElement.querySelector('output').textContent = (FORMAT[el.name] || FORMAT.default)(+el.value);
   }
-  $('imuState').textContent = !wanted || set.mode !== 'gps' ? 'Aprende solo hacia dónde apunta el móvil tras unas cuantas aceleraciones y frenadas. Déjalo fijo en un soporte.'
+  $('imuState').textContent = !wanted || set.mode === 'demo' ? 'Aprende solo hacia dónde apunta el móvil tras unas cuantas aceleraciones y frenadas. Déjalo fijo en un soporte.'
     : tracker.fused ? 'Funcionando.' : tracker.imu.length ? 'Aprendiendo la posición del móvil. Necesita unas cuantas aceleraciones y frenadas.' : 'No llegan datos del acelerómetro.';
-  $('lagState').textContent = lagText();
+  $('lagState').textContent = lagText(); comState();
 }
+function comState() {
+  $('comBox').hidden = set.mode !== 'commander'; $('comBtn').hidden = !Commander.supported;
+  $('comState').textContent = Commander.supported ? com.live() ? `Funcionando. ${Math.round(com.speed * 3.6)} km/h, pedal ${com.throttle == null ? 'sin datos' : `${Math.round(com.throttle * 100)} %`}.` : com.text : 'Este navegador no puede. Hace falta Chrome en Android.';
+  $('comBtn').textContent = com.want ? 'Desconectar' : 'Conectar Commander';
+}
+$('comBtn').onclick = () => { if (com.want) com.close(); else com.open(); comState(); };
+setInterval(() => { if ($('settings').open) comState(); }, 300);
 function lagText() {
   if (!set.lag) return 'Para cuando el motor suena por detrás del coche. Necesita el acelerómetro y el móvil fijo en un soporte. En la pantalla del Tesla no hace falta.';
-  if (!wanted || set.mode !== 'gps') return 'Se medirá al conducir, con unas cuantas aceleraciones y frenadas.';
+  if (!wanted || set.mode === 'demo') return 'Se medirá al conducir, con unas cuantas aceleraciones y frenadas.';
   if (tracker.delay != null) return `Funcionando. Tu GPS llega ${seconds(tracker.delay)} tarde.`;
   return tracker.imu.length ? 'Midiendo el retraso. Necesita unas cuantas aceleraciones y frenadas.' : 'No llegan datos del acelerómetro, así que no se puede corregir.';
 }
@@ -205,7 +224,10 @@ sf.oninput = (e) => {
   save(); layoutControls(); fillSettings();
   send({ type: 'settings', settings: audioSettings() });
   if (el.name === 'night') paintFace();
-  if ((el.name === 'mode' || el.name === 'imu' || el.name === 'lag') && wanted) { stopSensors(); startSensors(); }
+  if (el.name === 'mode' && set.mode !== 'commander') com.close();
+  if ((el.name === 'mode' || el.name === 'imu' || el.name === 'lag') && wanted) {
+    stopSensors(); startSensors();
+  }
   if (el.name === 'audio' && was !== set.audio && ctx) { stopSensors(); releaseLock(); closeAudio(); toggle(); }
 };
 

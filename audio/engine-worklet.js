@@ -390,7 +390,7 @@ const STYLES = { calm: [0.26, 0.68], normal: [0.36, 0.88], sport: [0.55, 0.965],
 class DriveModel {
   constructor(engine) {
     this.mode = 'gps'; this.style = 'normal'; this.manual = false;
-    this.scale = 1; this.sens = 1;
+    this.scale = 1; this.sens = 1; this.real = null; this.off = 9; // pedal de verdad, si se conoce
     this.vT = 0; this.v = 0; this.acc = 0; this.pedal = 0; this.brake = 0; this.rev = 0;
     this.gear = 0; this.rpm = 0; this.rpmV = 0; this.load = 0; this.demand = 0; this.hold = 0;
     this.ign = false; this.running = false; this.crank = 0; this.cut = false; this.cutT = 0;
@@ -450,7 +450,13 @@ class DriveModel {
       const full = Math.min(3.1, 62 / Math.max(this.v, 1)) / this.sens;
       const resist = this.v > 0.5 ? 0.1 + 0.00042 * this.v * this.v : 0;
       const d = clamp((this.acc + resist) / full, 0, 1);
-      this.demand += (d - this.demand) * (1 - Math.exp(-dt / (d > this.demand ? 0.12 : 0.16)));
+      if (this.real == null) this.demand += (d - this.demand) * (1 - Math.exp(-dt / (d > this.demand ? 0.12 : 0.16)));
+      else {
+        this.off = this.real < 0.02 ? this.off + dt : 0;
+        // con poco pedal un eléctrico retiene: eso suena a soltar gas. Sin pedal y sin frenar, lleva el control de crucero
+        const p = this.off > 0.8 && this.acc > -0.3 ? d : this.real < 0.35 ? this.real * clamp(1 + (this.acc + 0.3) / 0.7, 0, 1) : this.real;
+        this.demand += (p - this.demand) * (1 - Math.exp(-dt / 0.05));
+      }
     } else {
       this.demand += (this.pedal - this.demand) * (1 - Math.exp(-dt / 0.05));
       const r = this.gear > 0 ? e.gears[this.gear - 1] * e.final / e.wheel : 0;
@@ -507,7 +513,7 @@ class DriveModel {
     let gas = this.demand;
     const free = this.gear === 0;
     if (free) {
-      gas = this.mode === 'gps' ? this.rev : Math.max(this.rev, this.pedal);
+      gas = this.mode === 'gps' ? Math.max(this.rev, this.real || 0) : Math.max(this.rev, this.pedal);
       const J = e.inertia, x = this.rpm / red;
       const idleTarget = idle * (1 + 0.55 * this.flare);
       const hold = clamp((idleTarget - this.rpm) / idle * 2.2 + 0.12, 0, 0.5);
@@ -577,7 +583,7 @@ class EngineProcessor extends Base {
   }
   message(m) {
     const d = this.drive;
-    if (m.type === 'speed') d.vT = Math.max(0, m.v);
+    if (m.type === 'speed') { d.vT = Math.max(0, m.v); d.real = m.pedal ?? null; }
     else if (m.type === 'pedals') { if (m.pedal !== undefined) d.pedal = m.pedal; if (m.brake !== undefined) d.brake = m.brake; if (m.rev !== undefined) d.rev = m.rev; }
     else if (m.type === 'settings') { if (m.settings.mode && m.settings.mode !== d.mode) { d.v = d.vT = 0; d.pedal = d.brake = 0; } this.apply(m.settings); }
     else if (m.type === 'engine') this.next = m.engine;

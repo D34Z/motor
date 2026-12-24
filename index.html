@@ -49,6 +49,12 @@
   <form id="sForm">
     <fieldset><legend>Origen de la velocidad</legend>
       <label><input type="radio" name="mode" value="gps"> GPS del móvil</label>
+      <label><input type="radio" name="mode" value="commander"> S3XY Commander, con el pedal real</label>
+      <div id="comBox" hidden>
+        <p>Solo lee datos, no toca nada del coche. Cierra antes la app S3XY, porque solo admite una conexión. Si se corta, sigue con el GPS.</p>
+        <button type="button" id="comBtn">Conectar Commander</button>
+        <p id="comState" role="status"></p>
+      </div>
       <label><input type="radio" name="mode" value="demo"> Probar sin coche, con pedales</label>
     </fieldset>
     <fieldset><legend>Cuándo cambia de marcha</legend>

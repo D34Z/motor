@@ -2,6 +2,9 @@
 import { load } from './load.mjs';
 import { ENGINES, LAYOUTS, buildCustom, tyreRadius } from '../js/engines.js';
 import { SpeedTracker } from '../js/speed.js';
+import { createCipheriv } from 'node:crypto';
+import { Commander, CarSpeed, FIELD } from '../js/commander.js';
+import { FakeCommander } from './fake-commander.mjs';
 
 const { EngineSynth, DriveModel, STYLES } = load();
 let bad = 0;
@@ -82,5 +85,29 @@ for (const lag of [0.4, 0.8, 1.2, 1.7]) {
   }
   const rms = Math.sqrt(err / n) * 3.6; console.log(`  real ${lag} s, medido ${k.delay} s, error medio ${rms.toFixed(1)} km/h`);
   check(k.delay != null && Math.abs(k.delay - lag) <= 0.25 && rms < 3, `retraso ${lag}`);
+}
+console.log('Commander simulado');
+{
+  const nap = (ms) => new Promise((r) => setTimeout(r, ms)), until = async (f, ms = 6000) => { for (let i = 0; i < ms / 20 && !f(); i++) await nap(20); return f(); };
+  // el otro extremo cifra con OpenSSL, para no comprobar mi cifrado contra sí mismo
+  const { createHash } = await import('node:crypto');
+  const makeStream = async (_k, iv, priv, peer) => {
+    const pub = await crypto.subtle.importKey('raw', peer, { name: 'X25519' }, false, []), s = new Uint8Array(await crypto.subtle.deriveBits({ name: 'X25519', public: pub }, priv, 256)), h = createHash('sha256').update('s3xy_enh').digest();
+    const c = createCipheriv('aes-256-ctr', s.map((x, i) => x ^ h[i]), iv); return { run: async (d) => new Uint8Array(c.update(d)) };
+  };
+  const fake = new FakeCommander({ makeStream }), warn = console.warn; console.warn = () => {};
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { bluetooth: { requestDevice: async () => fake } } });
+  const c = new Commander('{prueba}'); c.open();
+  check(await until(() => c.text.includes('rueda derecha')), 'no pide autorizar'); fake.known = true;
+  check(await until(() => c.state === 'on'), 'no conecta tras autorizar');
+  fake.send({ [FIELD.speed]: 50, [FIELD.pedal]: 40, [FIELD.gear]: 4 }); await nap(150);
+  check(c.live() && Math.abs(c.speed * 3.6 - 50) < 0.1 && c.throttle === 0.4, 'velocidad o pedal mal leídos');
+  check(fake.log.every((t) => t === 32 || t === 124), 'ha enviado algo que no es lectura');
+  fake.gatt.disconnect(); await nap(50); check(!c.live(), 'sigue vivo sin conexión');
+  check(await until(() => c.state === 'on' && fake.sessions === 2), 'no reconecta'); c.close(); await nap(50);
+  check(!fake.gatt.connected && !c.live(), 'no cierra'); console.warn = warn;
+  for (const u of [1, 0.1, 0.01, 1.609]) { const s = new CarSpeed(); for (let t = 0; t < 10; t++) { s.push(Math.round(80 / u), t); s.check((80 + (t % 3)) / 3.6, t + 0.9); } check(Math.abs(s.at(20) - 80) < 1, `escala ${u}`); }
+  const d = new DriveModel(ENGINES[0]); d.start(); d.vT = 20; d.real = 0.2; const run = (s) => { for (let t = 0; t < s; t += 0.00267) d.step(0.00267); };
+  run(6); d.real = 1; run(0.2); check(d.demand > 0.9, 'el pedal no llega al momento'); d.real = 0; run(0.2); check(d.demand < 0.1, 'soltar el pedal no se nota'); run(3); check(d.demand > 0.03 && d.demand < 0.5, 'control de crucero sin gas');
 }
 console.log(bad ? `\n${bad} fallos` : '\nTodo correcto'); process.exit(bad ? 1 : 0);

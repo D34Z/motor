@@ -47,6 +47,7 @@ Configúralo parado. No manejes el móvil mientras conduces.
 - `js/dash.js`: el cuentavueltas y el dibujo del motor.
 - `js/app.js`, `css/style.css`, `index.html`: la pantalla.
 - `fonts/motor.ttf`: la letra, generada por `tools/make-font.mjs`.
+- `js/commander.js`: lectura opcional del S3XY Commander por Bluetooth, solo en Chrome para Android. Protocolo documentado por la comunidad en [S3XYCommander](https://github.com/niklaswa/S3XYCommander) (MIT); no es oficial.
 - `sw.js`: permite abrirla sin cobertura.
 
 Los coches creados y los ajustes se guardan solo en el móvil. La posición no sale de él.

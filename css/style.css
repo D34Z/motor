@@ -31,7 +31,8 @@ body {
 .speed b { font-size: min(30cqh, 14cqw); margin-bottom: 8px; }
 .rpm { left: 0; right: 0; bottom: 4cqh; text-align: center; }
 .rpm b { font-size: min(11cqh, 6cqw); font-variant-numeric: tabular-nums; margin-right: 6px; }
-.gear b { transition: color .08s; }
+.gear b { transition: color .08s; transform-origin: 0 100%; }
+.gear b.two { transform: scaleX(.78); }
 .peak .gear b, .cutting .rpm b { color: var(--hot); }
 #engineBtn { position: absolute; z-index: 3; clip-path: none; left: 0; top: 0; width: 32%; height: 34%; min-height: 0; background: none; border: 0; }
 #engineBtn:focus-visible { outline-offset: -6px; }
@@ -84,7 +85,7 @@ input[type=radio], input[type=checkbox] { width: 22px; height: 22px; flex: none;
 
 @container (max-aspect-ratio: 115/100) {
   .who { top: 2cqh; width: 60cqw; } .who b { font-size: 5cqw; } .status { top: 2cqh; width: 30cqw; }
-  .gear b { font-size: min(21cqh, 36cqw); } .speed b { font-size: min(17cqh, 24cqw); }
+  .gear b.two { transform: none; } .gear b { font-size: min(21cqh, 36cqw); } .speed b { font-size: min(17cqh, 24cqw); }
   .rpm { bottom: auto; top: calc(21cqh + min(68cqw, 44cqh)); } .rpm b { font-size: 7cqw; }
 }
 @media (orientation: portrait) {

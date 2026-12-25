@@ -141,7 +141,7 @@ function frame() {
   dash.draw(s, shown, set.mode !== 'demo' ? set.scale : 1);
   $('dash').classList.toggle('cutting', !!s.cut);
   $('dash').classList.toggle('peak', s.running && s.rpm > engine.redline * 0.9);
-  put('gear', s.gear > 0 ? String(s.gear) : 'N');
+  put('gear', s.gear > 0 ? String(s.gear) : 'N'); fields.gear.classList.toggle('two', s.gear > 9);
   put('rpm', String(Math.round(shown / 50) * 50)); put('speed', String(Math.round(s.v * 3.6)));
   const t = statusText(); if (t != null) say(t);
 }
@@ -272,7 +272,7 @@ $('delCar').onclick = () => {
 
 /* ---------- inicio ---------- */
 paintFace(); layoutControls(); label(); say('Elige motor y ajustes antes de ponerte en marcha'); requestAnimationFrame(frame);
-const VERSION = 10; // la misma que en sw.js
+const VERSION = 11; // la misma que en sw.js
 $('version').textContent = `Versión ${VERSION}, ${ENGINES.length} motores.`;
 const sw = isSecureContext ? navigator.serviceWorker : null;
 if (sw) {

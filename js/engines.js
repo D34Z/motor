@@ -117,7 +117,10 @@ export const ENGINES = [
     box: 'dct', gears: [3.2, 2.05, 1.45, 1.09, 0.85, 0.68, 0.55], final: 2.95, wheel: 0.36, induction: turbo(1.6, 0.5, 1, 'vent', 0.9), pops: 0.2 },
   { id: 'mustang', group: 'América', name: 'Ford Mustang GT', spec: 'Coyote, V8 5.0 de cigüeñal en cruz', paint: '#ff6b57', fire: even(8), bank: CROSS_V8,
     idle: 700, redline: 7000, torque: 556, inertia: 0.27, header: 0.65, collector: 1.1, tail: 1.4, muffler: 0.22, chamber: 0.5, mass: 1720,
-    gears: [3.66, 2.43, 1.69, 1.32, 1, 0.65], final: 3.55, wheel: 0.34, pops: 0.4 },
+    box: 'auto', gears: [4.71, 3.14, 2.1, 1.67, 1.29, 1, 0.84, 0.67], final: 3.15, wheel: 0.34, pops: 0.4 }, // de serie son 6 o 10 marchas; 8 a petición
+  { id: 'c7', group: 'América', name: 'Chevrolet Corvette C7', spec: 'LT1, V8 6.2 de cigüeñal en cruz', paint: '#ffd400', fire: even(8), bank: CROSS_V8,
+    idle: 600, redline: 6600, torque: 630, inertia: 0.25, header: 0.52, collector: 0.85, tail: 1.7, muffler: 0.13, chamber: 0.42, intakeGain: 0.6, mass: 1510,
+    box: 'auto', gears: [4.56, 2.97, 2.08, 1.69, 1.27, 1, 0.85, 0.65], final: 2.41, wheel: 0.34, pops: 0.45 },
   { id: 'hellcat', group: 'América', name: 'Dodge Challenger Hellcat', spec: 'HEMI 6.2, V8 con compresor', paint: '#b6f23a', fire: even(8), bank: CROSS_V8,
     idle: 700, redline: 6200, torque: 880, inertia: 0.34, header: 0.7, collector: 1.2, tail: 1.3, muffler: 0.2, chamber: 0.5, mass: 2000,
     box: 'auto', gears: [4.71, 3.14, 2.1, 1.67, 1.29, 1, 0.84, 0.67], final: 2.62, wheel: 0.35, induction: blower(0.5, 1), pops: 0.3 },

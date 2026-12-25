@@ -405,6 +405,7 @@ const STYLES = {
 class DriveModel {
   constructor(engine) {
     this.mode = 'gps'; this.style = 'normal'; this.manual = false; this.gearbox = 'real'; this.thinking = 0;
+    this.want = 0; this.ask = 0; this.mood = 0; this.steady = 0; this.lift = 0; this.pushed = 0; // lo que sabe la centralita del cambio
     this.scale = 1; this.sens = 1; this.real = null; this.off = 9; // pedal de verdad, si se conoce
     this.vT = 0; this.v = 0; this.acc = 0; this.pedal = 0; this.brake = 0; this.rev = 0;
     this.gear = 0; this.rpm = 0; this.rpmV = 0; this.load = 0; this.demand = 0; this.hold = 0;
@@ -434,12 +435,28 @@ class DriveModel {
     return this.v * this.scale / this.e.wheel * this.e.gears[g - 1] * this.e.final * 60 / TAU;
   }
   curve(x) { return x < 0.03 ? 0.4 : 0.5 + 0.5 * Math.sin(Math.PI * clamp((x + 0.12) / 1.3, 0, 1)); }
-  upPoint(hold = this.hold) {
+  upPoint(hold = this.ask) {
     const e = this.e, [lo, hi] = (STYLES[this.style] || STYLES.normal)(this.lo, this.box.hi);
-    return e.redline * lerp(Math.max(lo, 1.8 * e.idle / e.redline), hi, smooth(hold));
+    return e.redline * lerp(Math.max(lo, 1.8 * e.idle / e.redline), hi, clamp(hold, 0, 1) ** 1.5);
+  }
+  /** Programa del cambio, como el de una centralita: prioriza el consumo, estira si le exiges y se acuerda de cómo conduces. */
+  program(dt) {
+    const w = this.want, cruise = this.steady > 0 ? smooth((this.steady - 1.2) / 2) : 0;
+    this.hold = w > this.hold ? this.hold + (w - this.hold) * (1 - Math.exp(-dt / 0.15)) : this.hold + (w - this.hold) * (1 - Math.exp(-dt / 1.6));
+    // velocidad estable: marcha larga
+    this.steady = Math.abs(this.acc) < 0.4 && w < 0.45 && this.v > 4 ? this.steady + dt : Math.max(0, this.steady - dt * 4);
+    // ánimo del conductor: sube en unos segundos de pisar o frenar fuerte y se olvida en medio minuto
+    const push = Math.max(smooth((w - 0.4) / 0.4), smooth((-this.acc - 2.2) / 2.5));
+    this.mood += (push - this.mood) * (1 - Math.exp(-dt / (push > this.mood ? 5 : this.steady > 3 ? 12 : 28)));
+    // al levantar el pie de golpe tras exigirle, aguanta la marcha un momento
+    this.pushed = Math.max(w, this.pushed - dt / 1.5);
+    if (w > 0.35) this.lift = 0; else if (this.pushed > 0.5 && w < 0.2) this.lift = 0.8 + 3 * this.mood;
+    this.lift = Math.max(0, this.lift - dt);
+    const mood = this.mood * (this.style === 'calm' ? 0.4 : 1);
+    this.ask = Math.max(this.hold * (1 - 0.6 * cruise), 0.5 * mood * (1 - 0.7 * cruise));
   }
   /** Marcha de salida: algunas automáticas arrancan en segunda si no se les exige. */
-  firstGear() { return this.box.first && this.demand < 0.7 && (this.style === 'normal' || this.style === 'calm') ? this.box.first : 1; }
+  firstGear() { return this.box.first && this.want < 0.65 && this.mood < 0.5 && (this.style === 'normal' || this.style === 'calm') ? this.box.first : 1; }
   bestGear() {
     const up = this.upPoint();
     for (let g = 1; g <= this.e.gears.length; g++) if (this.shaft(g) < up) return g;
@@ -475,6 +492,9 @@ class DriveModel {
       const full = Math.min(3.1, 62 / Math.max(this.v, 1)) / this.sens;
       const resist = this.v > 0.5 ? 0.1 + 0.00042 * this.v * this.v : 0;
       const d = clamp((this.acc + resist) / full, 0, 1);
+      // al cambio le importa el esfuerzo de acelerar; mantener la velocidad pide poco motor
+      const want = clamp((this.acc + resist * 0.35) / full, 0, 1);
+      this.want += ((this.real != null && this.off <= 0.8 ? this.real : want) - this.want) * (1 - Math.exp(-dt / 0.15));
       if (this.real == null) this.demand += (d - this.demand) * (1 - Math.exp(-dt / (d > this.demand ? 0.12 : 0.16)));
       else {
         this.off = this.real < 0.02 ? this.off + dt : 0;
@@ -493,13 +513,13 @@ class DriveModel {
         F -= (1 - this.demand) * e.torque * 0.1 * r * clamp(this.shaft() / red, 0, 1);
         F = Math.min(F, e.mass * 11);
       }
+      this.want = this.demand;
       const v0 = this.v;
       F -= this.v > 0.05 ? 0.38 * this.v * this.v + e.mass * 0.12 + this.brake * e.mass * 9 : 0;
       this.v = Math.max(0, this.v + F / e.mass * dt);
       this.acc = (this.v - v0) / dt;
     }
-    this.hold = this.demand > this.hold ? this.hold + (this.demand - this.hold) * (1 - Math.exp(-dt / 0.15))
-      : this.hold + (this.demand - this.hold) * (1 - Math.exp(-dt / 2.2));
+    this.program(dt);
     this.since += dt; this.still = this.v < 0.4 ? this.still + dt : 0;
 
     // --- contacto y arranque ---
@@ -525,16 +545,16 @@ class DriveModel {
         const up = this.upPoint(), now = this.shaft();
         // tras cambiar de sentido espera, para no dudar entre dos marchas a velocidad constante
         const box = this.box, first = this.firstGear();
-        const calm = this.since > 3.5 || this.lastDir === 1 || now > red * 0.95 || this.hold > 0.75;
-        if (this.gear < n && now > up && calm && this.since > this.box.dwell && (this.acc > -0.4 || now > red * 0.97) && (this.shaft(this.gear + 1) > idle * 1.1 || now > red * 0.9)) {
+        const calm = this.since > 3.5 || this.lastDir === 1 || now > red * box.hi * 0.97;
+        if (this.gear < n && now > up && calm && this.since > this.box.dwell && ((this.acc > -0.4 && !this.lift) || now > red * 0.97) && (this.shaft(this.gear + 1) > idle * 1.1 || now > red * 0.9)) {
           // con poco gas hay cajas que se saltan una marcha
-          const jump = box.upskip && this.gear + 2 <= n && this.hold < 0.3 && this.style !== 'sport' && this.style !== 'track' && this.shaft(this.gear + 2) > idle * 1.6;
+          const jump = box.upskip && this.gear + 2 <= n && this.ask < 0.3 && this.style !== 'sport' && this.style !== 'track' && this.shaft(this.gear + 2) > idle * 1.6;
           this.shiftTo(this.gear + (jump ? 2 : 1));
         } else if (this.gear > first && this.since > box.dwell * (this.acc < -1.5 ? 0.6 : 1.2)) {
           // baja solo si después queda margen antes de volver a subir
-          const braking = this.acc < -0.8, kick = braking || this.demand > 0.7;
-          const brk = braking ? clamp(-this.acc / 6, 0, 1) * Math.min(1, box.brk + (this.style === 'sport' ? 0.25 : this.style === 'track' ? 0.5 : 0)) : 0;
-          const top = this.upPoint(kick ? Math.max(this.hold, braking ? brk : this.demand) : this.hold * 0.55); // con gas suave aguanta la marcha larga
+          const braking = this.acc < -0.8, kick = braking || this.want > 0.7;
+          const brk = braking ? clamp(-this.acc / 6, 0, 1) * Math.min(1, box.brk + (this.style === 'sport' ? 0.25 : this.style === 'track' ? 0.5 : 0) + 0.35 * this.mood) : 0;
+          const top = this.upPoint(kick ? Math.max(this.ask, braking ? brk : this.want) : this.ask * 0.6); // con gas suave aguanta la marcha larga
           const fits = (g) => this.shaft(g) < idle + (top - idle) * (kick ? 0.88 : 0.66);
           if (fits(this.gear - 1) && (kick || this.since > 3.5 || this.lastDir === -1)) {
             this.thinking += dt;

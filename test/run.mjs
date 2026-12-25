@@ -51,6 +51,12 @@ console.log('Carácter de cada caja');
   check(run(car('c63'), 8, (t) => t)[1] === 2, 'el C63 no sale en segunda'); check(run(car('c63', { style: 'sport' }), 8, (t) => t)[1] === 1, 'el C63 deportivo no sale en primera');
   const hand = (id) => { const d = car(id, { manual: true }); d.vT = 0; run(d, 2, () => 0); for (const v of [1, 9, 15]) { d.request(1); run(d, 2, () => v); } const top = d.gear; run(d, 6, () => 0); return [top, d.gear]; };
   check(String(hand('r35')) === '3,1', 'la de doble embrague no baja sola al parar'); check(String(hand('supra')) === '3,3', 'la manual cambia sin permiso');
+  // programa de fábrica: suave prioriza consumo, alegre estira, y a velocidad estable busca la marcha larga
+  const go = (id, a, top) => { const d = car(id), ups = []; let g = 0, v = 0, back = 0; for (let t = 0; t < 2 + top / 3.6 / a + 25; t += 0.0053) { if (t > 2) v = Math.min(top / 3.6, v + Math.min(a, a * 22 / Math.max(v, 1)) * 0.0053); d.vT = v; d.step(0.0053); if (d.gear !== g) { if (d.gear > g && g) ups.push(d.sh ? d.sh.from : d.rpm); else if (g) back++; g = d.gear; } } return { up: ups[0], g, rpm: d.rpm, back }; };
+  for (const e of ENGINES.filter((e) => ['Japón', 'Europa', 'América'].includes(e.group) && !['nascar', 'gt40', 'rx7bp'].includes(e.id))) {
+    const s = go(e.id, 0.8, 120), f = go(e.id, 3, 120); check(f.up > s.up * 1.15, `${e.id}: no estira al ir alegre (${Math.round(s.up)}, ${Math.round(f.up)})`); check(s.back === 0 && s.g === f.g, `${e.id}: duda o acaba en otra marcha`);
+  }
+  for (const [id, g] of [['b58', 8], ['mustang', 10], ['c63', 7], ['gti', 6], ['supra', 6]]) check(go(id, 0.8, 120).g === g, `${id}: a 120 no va en la más larga`);
   const time = (id, hold) => { const d = car(id); d.running = true; d.v = d.vT = 25; d.gear = 2; d.rpm = 5000; d.hold = hold; d.shiftTo(3); return Math.round(d.sh.dur * 1000); };
   for (const id of ['beetle', 'supra', 's2000', 'b58', 'aventador', 'e60', 'r35', 'f458', 'wrc', 'f1v8']) console.log(' ', id.padEnd(10), `cambio suave ${time(id, 0.1)} ms, a fondo ${time(id, 1)} ms`);
   check(time('beetle', 1) > time('supra', 1) && time('supra', 1) > time('r35', 1) && time('r35', 1) > time('f458', 1) && time('f458', 1) > time('f1v8', 1), 'orden de rapidez');

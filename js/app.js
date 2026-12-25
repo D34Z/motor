@@ -7,7 +7,7 @@ const $ = (id) => document.getElementById(id);
 const now = () => performance.now() / 1000;
 
 /* ---------- datos guardados ---------- */
-const DEFAULTS = { engine: 'supra', mode: 'gps', style: 'normal', manual: false, scale: 1, sens: 1, imu: true, lag: false, pops: 1, cabin: 0.4, road: 0.7, coast: 1, volume: 0.8, audio: 'ambient', night: false };
+const DEFAULTS = { engine: 'supra', mode: 'gps', style: 'normal', manual: false, scale: 1, sens: 1, imu: true, lag: false, pops: 1, cabin: 0.4, road: 0.7, coast: 1, volume: 0.8, audio: 'ambient', night: false, view: 'face' };
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* modo privado */ } };
 const set = { ...DEFAULTS, ...read('motor.ajustes', {}) };
@@ -107,7 +107,7 @@ const fields = {}; document.querySelectorAll('[data-f]').forEach((n) => { fields
 const put = (k, v) => { if (fields[k].textContent !== v) fields[k].textContent = v; };
 
 function paintFace() {
-  dash.setEngine(engine);
+  dash.setEngine(engine, set.view !== 'engine'); $('dash').classList.toggle('real', !!dash.face); $('dash').classList.toggle('wide', !!dash.face?.wide);
   document.documentElement.style.setProperty('--dim', set.night ? 0.5 : 1);
   $('engineBtn').setAttribute('aria-label', `Cambiar motor. Ahora: ${engine.name}`);
   const box = BOX_NAMES[engine.box];
@@ -223,7 +223,7 @@ sf.oninput = (e) => {
   if (el.name === 'imu' && !set.imu) set.lag = false;
   save(); layoutControls(); fillSettings();
   send({ type: 'settings', settings: audioSettings() });
-  if (el.name === 'night') paintFace();
+  if (el.name === 'night' || el.name === 'view') paintFace();
   if (el.name === 'mode' && set.mode !== 'commander') com.close();
   if ((el.name === 'mode' || el.name === 'imu' || el.name === 'lag') && wanted) {
     stopSensors(); startSensors();
@@ -272,7 +272,7 @@ $('delCar').onclick = () => {
 
 /* ---------- inicio ---------- */
 paintFace(); layoutControls(); label(); say('Elige motor y ajustes antes de ponerte en marcha'); requestAnimationFrame(frame);
-const VERSION = 12; // la misma que en sw.js
+const VERSION = 13; // la misma que en sw.js
 $('version').textContent = `Versión ${VERSION}, ${ENGINES.length} motores.`;
 const sw = isSecureContext ? navigator.serviceWorker : null;
 if (sw) {
@@ -295,7 +295,7 @@ $('update').onclick = async () => {
       if (r) {
         await r.update(); const w = r.installing;
         if (w) await new Promise((ok, no) => { w.onstatechange = () => { if (w.state === 'activated') ok(); if (w.state === 'redundant') no(); }; });
-      } else await Promise.all(['./', 'css/style.css', 'js/app.js', 'js/engines.js', 'js/speed.js', 'js/dash.js', 'js/commander.js', 'audio/engine-worklet.js'].map((f) => fetch(f, { cache: 'reload' })));
+      } else await Promise.all(['./', 'css/style.css', 'js/app.js', 'js/engines.js', 'js/speed.js', 'js/dash.js', 'js/faces.js', 'js/commander.js', 'audio/engine-worklet.js'].map((f) => fetch(f, { cache: 'reload' })));
       location.reload();
     }
   } catch { say('No se ha podido actualizar. Comprueba la conexión e inténtalo otra vez.'); }

@@ -1,5 +1,7 @@
 // Cuadro de instrumentos: cuentavueltas, motor en movimiento, encendidos y marchas.
 
+import { FACES } from './faces.js';
+
 const INK = '#e4e1d8', MID = '#8b8a84', LINE = '#2b2d2f', HOT = '#ff5c22', AMBER = '#ffb02e';
 const STEEL = ['#17191b', '#212427', '#2e3235', '#43484c'];
 const TAU = Math.PI * 2, RAD = Math.PI / 180;
@@ -169,16 +171,26 @@ class EngineView {
 }
 
 export class Dash {
-  constructor(canvas) { this.c = canvas; this.g = canvas.getContext('2d'); this.last = 0; this.heat = 0; this.sweep = 0; document.fonts?.load('20px Motor').catch(() => {}); new ResizeObserver(() => this.resize()).observe(canvas); }
-  setEngine(e) { this.e = e; this.view = new EngineView(e); this.resize(); }
+  constructor(canvas) { this.c = canvas; this.g = canvas.getContext('2d'); this.last = 0; this.heat = 0; this.sweep = 0; this.real = true; this.warm = 0; document.fonts?.load('20px Motor').catch(() => {}); new ResizeObserver(() => this.resize()).observe(canvas); }
+  setEngine(e, real = true) { if (this.e !== e) this.warm = 0; this.e = e; this.real = real; this.view = new EngineView(e); this.resize(); }
   resize() {
     const r = this.c.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2.5); if (!r.width || !this.e) return;
     this.c.width = r.width * d; this.c.height = r.height * d; this.g.setTransform(d, 0, 0, d, 0, 0); this.W = r.width; this.H = r.height;
     const land = r.width > r.height * 1.15; this.land = land;
     if (land) { this.R = Math.min(r.height * 0.45, r.width * 0.195); this.X = r.width / 2; this.Y = r.height * 0.56; } else { this.R = Math.min(r.width * 0.4, r.height * 0.26); this.X = r.width / 2; this.Y = r.height * 0.23 + this.R; }
     this.view.fit(this.X, this.Y - this.R * 0.02, this.R * 1.3, this.R * 1.06);
+    const face = this.face = (this.real && FACES[this.e.id]) || null; this.base = null;
+    if (face) {
+      if (face.wide) { // cuadro ancho arriba y motor debajo
+        const [, , w, h] = face.wide, gw = Math.min(r.width * (land ? 0.52 : 0.96), r.height * (land ? 0.5 : 0.4) * w / h); this.k = gw / w; this.gx = (r.width - gw) / 2; this.gy = r.height * (land ? 0.05 : 0.17);
+        const top = this.gy + h * this.k, room = r.height * (land ? 0.97 : 0.68) - top; this.X = r.width / 2; this.Y = top + room / 2; this.R = Math.min(room * 0.8, r.width * 0.3); this.view.fit(this.X, this.Y, this.R * 1.5, room * 0.84);
+      } else if (land) { this.R = Math.min(r.height * 0.47, r.width * 0.2); this.Y = r.height * 0.5; } else { this.R = Math.min(r.width * 0.45, r.height * 0.28); this.Y = r.height * 0.15 + this.R; }
+      // lo que no cambia se dibuja una sola vez
+      const b = document.createElement('canvas'); b.width = this.c.width; b.height = this.c.height; const q = b.getContext('2d'); q.scale(d, d); this.place(q); face.base(q, this.R); this.base = b;
+    }
     const max = this.e.redline * 1.08; this.step = max > 12000 ? 2000 : max > 3500 ? 1000 : 500; this.max = Math.ceil(max / this.step) * this.step;
   }
+  place(g) { const f = this.face; if (f.wide) { g.translate(this.gx, this.gy); g.scale(this.k, this.k); g.translate(-f.wide[0], -f.wide[1]); } else g.translate(this.X, this.Y); }
   ang(rpm) { return (135 + 270 * Math.min(1, rpm / this.max)) * RAD; }
   arc(r, a, b, color, w, alpha = 1) { const g = this.g; g.globalAlpha = alpha; g.strokeStyle = color; g.lineWidth = w; g.lineCap = 'butt'; g.beginPath(); g.arc(this.X, this.Y, r, a, b); g.stroke(); g.globalAlpha = 1; }
   text(t, x, y, size, color, align = 'left', weight = 500) { const g = this.g; g.font = `${weight} ${size}px ${FONT}`; g.fillStyle = color; g.textAlign = align; g.textBaseline = 'middle'; g.fillText(t, x, y); }
@@ -215,19 +227,21 @@ export class Dash {
     if (!this.W) return;
     const g = this.g, { X, Y, R, e } = this, t = performance.now(), dt = Math.min(0.05, (t - this.last) / 1000); this.last = t;
     g.clearRect(0, 0, this.W, this.H);
-    if (this.sweep > 0) { this.sweep = Math.max(0, this.sweep - dt / 0.9); rpm = Math.max(rpm, this.max * Math.sin(this.sweep * Math.PI) ** 1.5); }
-    if (this.land && this.W >= 640) { // planos laterales en ángulo, con la inclinación de la letra
+    const face = this.face; if (face && !face.sweep) this.sweep = 0;
+    this.warm = Math.max(0, Math.min(1, this.warm + (s.running ? dt / 150 : -dt / 600))); // el motor se calienta en dos minutos y medio
+    if (this.sweep > 0) { this.sweep = Math.max(0, this.sweep - dt / 0.9); rpm = Math.max(rpm, (face ? face.max : this.max) * Math.sin(this.sweep * Math.PI) ** 1.5); }
+    if (this.land && this.W >= 640 && !face?.wide) { // planos laterales en ángulo, con la inclinación de la letra
       const { W, H } = this, k = H * 0.194, l = W * 0.315, r = W * 0.758;
       for (const p of [[0, 0, l, 0, l - k, H, 0, H], [r, 0, W, 0, W, H, r - k, H]]) { g.fillStyle = '#131617'; g.beginPath(); for (let i = 0; i < 8; i += 2) g.lineTo(p[i], p[i + 1]); g.fill(); }
       g.lineWidth = 1.5; g.strokeStyle = LINE; g.beginPath(); g.moveTo(l, 0); g.lineTo(l - k, H); g.moveTo(r, 0); g.lineTo(r - k, H); g.stroke();
     }
-    // calor detrás del motor: crece con el gas y las vueltas
-    this.heat += ((s.running ? 0.12 + 0.5 * (s.load || 0) * Math.min(1, rpm / e.redline) : 0.04) - this.heat) * Math.min(1, dt * 6);
-    const glow = g.createRadialGradient(X, Y, 0, X, Y, R * 0.86); glow.addColorStop(0, `rgba(255,92,34,${(this.heat * 0.55).toFixed(3)})`); glow.addColorStop(0.55, `rgba(255,92,34,${(this.heat * 0.16).toFixed(3)})`); glow.addColorStop(1, 'rgba(255,92,34,0)');
-    g.fillStyle = glow; g.beginPath(); g.arc(X, Y, R * 0.86, 0, TAU); g.fill();
-    // el cigüeñal real va demasiado rápido para verlo: se muestra ralentizado
-    const v = this.view; v.angle += dt * (rpm > 30 ? 160 + 900 * Math.min(1, rpm / e.redline) : 0) * Math.min(1, rpm / 500);
-    v.draw(g, v.angle % 720, s.load || 0, s.spool || 0, s.running && !s.cut ? 1 : 0);
+    if (face) {
+      if (face.wide) this.engine(s, rpm, dt); else this.view.angle += dt * (rpm > 30 ? 160 + 900 * Math.min(1, rpm / e.redline) : 0);
+      g.drawImage(this.base, 0, 0, this.W, this.H); g.save(); this.place(g);
+      face.live(g, R, { rpm, on: s.ign ?? s.running, warm: this.warm, kmh: s.v * 3.6, gear: s.gear > 0 ? String(s.gear) : 'N', time: t }); g.restore();
+      if (!face.wide) this.sides(s, scale); return;
+    }
+    this.engine(s, rpm, dt);
 
     // cuentavueltas
     this.ring(rpm);
@@ -242,6 +256,21 @@ export class Dash {
     const a = this.ang(rpm), n = [Math.cos(a), Math.sin(a)], p = [-n[1], n[0]], w = R * 0.022; g.fillStyle = HOT; g.beginPath();
     g.moveTo(X + n[0] * R * 1.02, Y + n[1] * R * 1.02); g.lineTo(X + n[0] * R * 0.74 + p[0] * w, Y + n[1] * R * 0.74 + p[1] * w); g.lineTo(X + n[0] * R * 0.74 - p[0] * w, Y + n[1] * R * 0.74 - p[1] * w); g.closePath(); g.fill();
 
+    this.sides(s, scale);
+  }
+  engine(s, rpm, dt) {
+    const g = this.g, { X, Y, R, e } = this;
+    // calor detrás del motor: crece con el gas y las vueltas
+    this.heat += ((s.running ? 0.12 + 0.5 * (s.load || 0) * Math.min(1, rpm / e.redline) : 0.04) - this.heat) * Math.min(1, dt * 6);
+    const glow = g.createRadialGradient(X, Y, 0, X, Y, R * 0.86); glow.addColorStop(0, `rgba(255,92,34,${(this.heat * 0.55).toFixed(3)})`); glow.addColorStop(0.55, `rgba(255,92,34,${(this.heat * 0.16).toFixed(3)})`); glow.addColorStop(1, 'rgba(255,92,34,0)');
+    g.fillStyle = glow; g.beginPath(); g.arc(X, Y, R * 0.86, 0, TAU); g.fill();
+    // el cigüeñal real va demasiado rápido para verlo: se muestra ralentizado
+    const v = this.view; v.angle += dt * (rpm > 30 ? 160 + 900 * Math.min(1, rpm / e.redline) : 0) * Math.min(1, rpm / 500);
+    v.draw(g, v.angle % 720, s.load || 0, s.spool || 0, s.running && !s.cut ? 1 : 0);
+  }
+  /** Gas, turbo, encendidos y marchas a los lados. */
+  sides(s, scale) {
+    const { e } = this, v = this.view;
     if (this.land && this.W >= 640) {
       const x = this.W * 0.035 + Math.min(this.H * 0.35, this.W * 0.18) * 0.78 + 14, w = this.W * 0.315 - this.H * 0.18 - 16 - x, h = Math.max(9, this.H * 0.034), turbo = e.induction.type !== 'na';
       if (w > 40) { this.bar('gas', s.load || 0, x, this.H * (turbo ? 0.7 : 0.8), w, h, INK); if (turbo) this.bar(e.induction.type === 'turbo' ? 'turbo' : 'soplado', e.induction.type === 'turbo' ? s.spool || 0 : (s.load || 0) * Math.min(1, s.rpm / e.redline), x, this.H * 0.86, w, h, AMBER); }

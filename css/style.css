@@ -33,6 +33,8 @@ body {
 .rpm b { font-size: min(11cqh, 6cqw); font-variant-numeric: tabular-nums; margin-right: 6px; }
 .gear b { transition: color .08s; transform-origin: 0 100%; }
 .gear b.two { transform: scaleX(.78); }
+.real .rpm { display: none; }
+@container (min-aspect-ratio: 115/100) { .wide .who { width: 19cqw; } }
 .peak .gear b, .cutting .rpm b { color: var(--hot); }
 #engineBtn { position: absolute; z-index: 3; clip-path: none; left: 0; top: 0; width: 32%; height: 34%; min-height: 0; background: none; border: 0; }
 #engineBtn:focus-visible { outline-offset: -6px; }
@@ -74,6 +76,11 @@ legend { font-size: 19px; padding: 0 0 6px; }
 form p { font-size: 13px; max-width: 62ch; margin: 2px 0 8px; color: var(--mid); }
 form label { display: block; }
 #sForm label:not(.range) { display: flex; align-items: center; gap: 12px; min-height: 46px; }
+#sForm .pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+#sForm .pick label { justify-content: center; min-height: 58px; padding: 6px 10px; border: 1px solid #55585b; border-radius: 4px; background: var(--panel); text-align: center; line-height: 1.2; cursor: pointer; }
+#sForm .pick input { position: absolute; opacity: 0; pointer-events: none; }
+#sForm .pick label:has(:checked) { border-color: var(--hot); background: var(--hot); color: var(--bg); font-weight: 700; }
+#sForm .pick label:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
 input[type=radio], input[type=checkbox] { width: 22px; height: 22px; flex: none; accent-color: var(--hot); }
 .range { display: grid !important; grid-template-columns: 1fr auto; margin-top: 8px; }
 .range input { grid-column: 1 / -1; }

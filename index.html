@@ -47,6 +47,13 @@
 <dialog id="settings" aria-labelledby="sTitle">
   <header><h2 id="sTitle">Ajustes</h2><button data-close>Cerrar</button></header>
   <form id="sForm">
+    <fieldset><legend>Vista del cuadro</legend>
+      <div class="pick">
+        <label><input type="radio" name="view" value="face"> Esfera de cada coche</label>
+        <label><input type="radio" name="view" value="engine"> Motor en movimiento</label>
+      </div>
+      <p>Los coches que creas tú usan siempre la del motor.</p>
+    </fieldset>
     <fieldset><legend>Origen de la velocidad</legend>
       <label><input type="radio" name="mode" value="gps"> GPS del móvil</label>
       <label><input type="radio" name="mode" value="commander"> S3XY Commander, con el pedal real</label>

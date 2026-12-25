@@ -171,7 +171,7 @@ export const ENGINES = [
   { id: 'delta', group: 'Competición', name: 'Lancia Delta Integrale Grupo A', spec: '2.0, 4 en línea turbo', paint: '#f4f0e6', fire: even(4), bank: zeros(4),
     idle: 1000, redline: 7200, torque: 450, inertia: 0.13, header: 0.42, collector: 0.55, tail: 0.9, muffler: 0.02, mass: 1180, gearWhine: 0.7, rough: 1.5,
     gears: [3.18, 2.29, 1.71, 1.35, 1.13, 0.96], final: 3.11, wheel: 0.3, induction: turbo(1.6, 0.35, 1.1, 'flutter'), pops: 1.6 },
-  { id: 'wrc', group: 'Competición', name: 'Subaru Impreza WRC 2001', spec: 'EJ20, bóxer 4 turbo', paint: '#5f93ff', fire: even(4), bank: zeros(4), hdr: [0.85, 1.35, 0.95, 1.5],
+  { id: 'wrc', group: 'Competición', name: 'Subaru Impreza WRC 2001', spec: 'EJ20, bóxer 4 turbo', paint: '#5f93ff', fire: even(4), bank: zeros(4), hdr: [1, 0.85, 1.1, 0.95], cross: { side: [0, 0, 1, 1], len: 0.7, gain: 0.42, damp: 1500 }, body: 0.55,
     idle: 1100, redline: 7500, torque: 470, inertia: 0.12, header: 0.48, collector: 0.55, tail: 1, muffler: 0.02, mass: 1230, gearWhine: 1, rough: 1.5,
     box: 'seq', gears: [3.1, 2.1, 1.6, 1.25, 1, 0.82], final: 4.4, wheel: 0.31, induction: turbo(1.6, 0.3, 1, 'flutter'), pops: 1.6 },
   { id: 'escort', group: 'Competición', name: 'Ford Escort Mk2 RS1800', spec: 'BDA, 4 en línea atmosférico', paint: '#7fd6a4', fire: even(4), bank: zeros(4),

@@ -382,18 +382,29 @@ class EngineSynth {
 
 /* ---------- conducción: velocidad -> marcha, rpm y gas ---------- */
 
+// Carácter de cada tipo de caja. Cada coche corrige lo suyo con su campo tr (ver js/engines.js).
+// shift: tiempo sin tracción; engage: lo que tarda en acoplar; soft: cuánto se alargan los dos con poco gas
+// keep: gas que conserva al subir de marcha; blip: golpe de gas al reducir; pop: petardeo al subir a fondo
+// think: lo que tarda en decidirse a reducir; skip: marchas que puede bajar de una vez; brk: cuánto reduce al frenar
+// lo: a qué giro sube con poco gas (rpm, o fracción si es menor que 1); hi: fracción del corte a fondo
+// stall y lock: giro al que patina el convertidor de par y marcha desde la que va bloqueado
+// guard: reduce sola antes de calarse aunque mandes tú; self: también sube sola en el corte
 const BOXES = {
-  manual: { shift: 0.22, engage: 0.26, stiff: 26, damp: 0.38, dwell: 0.9 },
-  auto: { shift: 0.14, engage: 0.24, stiff: 20, damp: 0.8, dwell: 0.7 },
-  dct: { shift: 0.06, engage: 0.1, stiff: 34, damp: 0.6, dwell: 0.45 },
-  seq: { shift: 0.045, engage: 0.06, stiff: 42, damp: 0.42, dwell: 0.35 },
+  manual: { shift: 0.22, engage: 0.26, soft: 1.25, stiff: 26, damp: 0.38, dwell: 0.9, keep: 0, blip: 0.55, pop: 0, think: 0.35, skip: 2, brk: 0.35, lo: 0.36, hi: 0.9 },
+  auto: { shift: 0.1, engage: 0.14, soft: 1.9, stiff: 20, damp: 0.85, dwell: 0.7, keep: 0.65, blip: 0.4, pop: 0, think: 0.25, skip: 4, brk: 0.15, lo: 0.24, hi: 0.94, stall: 2200, lock: 2, guard: true },
+  dct: { shift: 0.05, engage: 0.08, soft: 2, stiff: 34, damp: 0.6, dwell: 0.45, keep: 0.3, blip: 0.6, pop: 0.8, think: 0.12, skip: 2, brk: 0.4, lo: 0.26, hi: 0.96, guard: true },
+  seq: { shift: 0.045, engage: 0.06, soft: 1.3, stiff: 42, damp: 0.42, dwell: 0.3, keep: 0, blip: 0.7, pop: 1, think: 0.08, skip: 1, brk: 0.8, lo: 0.5, hi: 0.975, guard: true },
+  moto: { shift: 0.1, engage: 0.1, soft: 1.4, stiff: 38, damp: 0.45, dwell: 0.5, keep: 0, blip: 0.6, pop: 0, think: 0.2, skip: 1, brk: 0.45, lo: 0.34, hi: 0.95 },
 };
-// fracción del rango útil a la que sube de marcha, con poco gas y a fondo
-const STYLES = { calm: [0.26, 0.68], normal: [0.36, 0.88], sport: [0.55, 0.965], track: [0.8, 0.985] };
+// normal son los puntos de cambio propios del coche; los demás los adelantan o los retrasan
+const STYLES = {
+  calm: (lo, hi) => [lo * 0.8, hi - 0.18], normal: (lo, hi) => [lo, hi],
+  sport: (lo, hi) => [lerp(lo, 1, 0.3), Math.max(hi, 0.965)], track: (lo, hi) => [Math.max(lo, lerp(lo, 1, 0.68)), Math.max(hi, 0.985)],
+};
 
 class DriveModel {
   constructor(engine) {
-    this.mode = 'gps'; this.style = 'normal'; this.manual = false;
+    this.mode = 'gps'; this.style = 'normal'; this.manual = false; this.gearbox = 'real'; this.thinking = 0;
     this.scale = 1; this.sens = 1; this.real = null; this.off = 9; // pedal de verdad, si se conoce
     this.vT = 0; this.v = 0; this.acc = 0; this.pedal = 0; this.brake = 0; this.rev = 0;
     this.gear = 0; this.rpm = 0; this.rpmV = 0; this.load = 0; this.demand = 0; this.hold = 0;
@@ -402,12 +413,18 @@ class DriveModel {
     this.setEngine(engine);
   }
   setEngine(e) {
-    const old = this.e; this.e = e; this.box = BOXES[e.box] || BOXES.manual; this.sh = null;
+    const old = this.e; this.e = e; this.setBox(); this.sh = null;
     if (this.gear > e.gears.length) this.gear = e.gears.length;
     if (old && this.running) {
       this.rpm = clamp(this.rpm / old.redline * e.redline, e.idle, e.redline); this.rpmV = 0;
       if (this.gear > 0 && !this.manual) this.gear = this.bestGear();
     }
+  }
+  /** Caja del propio coche o la que se elija en ajustes, siempre con las relaciones del coche. */
+  setBox(kind = this.gearbox) {
+    const e = this.e; this.gearbox = BOXES[kind] ? kind : 'real';
+    this.box = this.gearbox === 'real' ? { ...(BOXES[e.box] || BOXES.manual), ...e.tr } : BOXES[kind];
+    const lo = this.box.lo; this.lo = lo > 1 ? lo / e.redline : lerp(e.idle / e.redline, 1, lo);
   }
   start() { if (!this.ign) { this.ign = true; this.crank = 0; } }
   stop() { this.ign = false; this.running = false; }
@@ -417,10 +434,12 @@ class DriveModel {
     return this.v * this.scale / this.e.wheel * this.e.gears[g - 1] * this.e.final * 60 / TAU;
   }
   curve(x) { return x < 0.03 ? 0.4 : 0.5 + 0.5 * Math.sin(Math.PI * clamp((x + 0.12) / 1.3, 0, 1)); }
-  upPoint() {
-    const e = this.e, s = STYLES[this.style] || STYLES.normal;
-    return e.idle + (e.redline - e.idle) * lerp(s[0], s[1], smooth(this.hold));
+  upPoint(hold = this.hold) {
+    const e = this.e, [lo, hi] = (STYLES[this.style] || STYLES.normal)(this.lo, this.box.hi);
+    return e.redline * lerp(Math.max(lo, 1.8 * e.idle / e.redline), hi, smooth(hold));
   }
+  /** Marcha de salida: algunas automáticas arrancan en segunda si no se les exige. */
+  firstGear() { return this.box.first && this.demand < 0.7 && (this.style === 'normal' || this.style === 'calm') ? this.box.first : 1; }
   bestGear() {
     const up = this.upPoint();
     for (let g = 1; g <= this.e.gears.length; g++) if (this.shaft(g) < up) return g;
@@ -431,8 +450,10 @@ class DriveModel {
     if (g > 0 && g < this.gear && this.shaft(g) > this.e.redline * 1.02) return false;
     const up = g > this.gear;
     const direct = g === 0 || this.gear === 0;
-    this.sh = direct ? null : { t: 0, up, from: this.rpm, dur: this.box.shift + this.box.engage };
-    this.gear = g; this.since = 0; this.rpmV = 0; this.lastDir = up ? 1 : -1;
+    const slow = lerp(this.box.soft, 1, smooth(clamp(this.hold * 1.3 + (this.style === 'track' ? 0.5 : this.style === 'sport' ? 0.25 : 0), 0, 1)));
+    const cut = this.box.shift * slow;
+    this.sh = direct ? null : { t: 0, up, from: this.rpm, cut, dur: cut + this.box.engage * slow };
+    this.thinking = 0; this.gear = g; this.since = 0; this.rpmV = 0; this.lastDir = up ? 1 : -1;
     return true;
   }
   request(dir) { // levas
@@ -465,8 +486,9 @@ class DriveModel {
       this.demand += (this.pedal - this.demand) * (1 - Math.exp(-dt / 0.05));
       const r = this.gear > 0 ? e.gears[this.gear - 1] * e.final / e.wheel : 0;
       let F = 0;
-      if (this.gear > 0 && this.running && !this.sh) {
+      if (this.gear > 0 && this.running && (!this.sh || this.box.keep)) {
         F = this.demand * this.curve(this.rpm / red) * e.torque * r * 0.88;
+        if (this.sh) F *= this.box.keep;
         if (this.cut || this.shaft() > red) F = 0;
         F -= (1 - this.demand) * e.torque * 0.1 * r * clamp(this.shaft() / red, 0, 1);
         F = Math.min(F, e.mass * 11);
@@ -497,20 +519,37 @@ class DriveModel {
     const n = e.gears.length;
     if (!this.manual) {
       const wants = this.mode === 'gps' ? this.v > 0.5 : (this.pedal > 0.04 || this.v > 0.5);
-      if (this.gear === 0 && wants && this.rev < 0.05) this.gear = this.v > 3 ? this.bestGear() : 1;
+      if (this.gear === 0 && wants && this.rev < 0.05) this.gear = this.v > 3 ? this.bestGear() : this.firstGear();
       else if (this.gear > 0 && this.still > 1.2 && !wants) this.gear = 0;
       else if (this.gear > 0 && !this.sh) {
         const up = this.upPoint(), now = this.shaft();
         // tras cambiar de sentido espera, para no dudar entre dos marchas a velocidad constante
+        const box = this.box, first = this.firstGear();
         const calm = this.since > 3.5 || this.lastDir === 1 || now > red * 0.95 || this.hold > 0.75;
-        if (this.gear < n && now > up && calm && this.since > this.box.dwell && (this.acc > -0.4 || now > red * 0.97)) this.shiftTo(this.gear + 1);
-        else if (this.gear > 1 && this.since > this.box.dwell * (this.acc < -1.5 ? 0.6 : 1.2)) {
+        if (this.gear < n && now > up && calm && this.since > this.box.dwell && (this.acc > -0.4 || now > red * 0.97) && (this.shaft(this.gear + 1) > idle * 1.1 || now > red * 0.9)) {
+          // con poco gas hay cajas que se saltan una marcha
+          const jump = box.upskip && this.gear + 2 <= n && this.hold < 0.3 && this.style !== 'sport' && this.style !== 'track' && this.shaft(this.gear + 2) > idle * 1.6;
+          this.shiftTo(this.gear + (jump ? 2 : 1));
+        } else if (this.gear > first && this.since > box.dwell * (this.acc < -1.5 ? 0.6 : 1.2)) {
           // baja solo si después queda margen antes de volver a subir
-          const kick = this.acc < -0.8 || this.demand > 0.7;
-          const after = this.shaft(this.gear - 1);
-          if (after < idle + (up - idle) * (kick ? 0.88 : 0.66) && (kick || this.since > 3.5 || this.lastDir === -1)) this.shiftTo(this.gear - 1);
+          const braking = this.acc < -0.8, kick = braking || this.demand > 0.7;
+          const brk = braking ? clamp(-this.acc / 6, 0, 1) * Math.min(1, box.brk + (this.style === 'sport' ? 0.25 : this.style === 'track' ? 0.5 : 0)) : 0;
+          const top = this.upPoint(kick ? Math.max(this.hold, braking ? brk : this.demand) : this.hold * 0.55); // con gas suave aguanta la marcha larga
+          const fits = (g) => this.shaft(g) < idle + (top - idle) * (kick ? 0.88 : 0.66);
+          if (fits(this.gear - 1) && (kick || this.since > 3.5 || this.lastDir === -1)) {
+            this.thinking += dt;
+            if (this.thinking > box.think || braking) {
+              let g = this.gear - 1; while (kick && g > first && this.gear - g < box.skip && fits(g - 1)) g--;
+              this.shiftTo(g);
+            }
+          } else this.thinking = 0;
         }
       }
+    }
+
+    else if (this.gear > 0 && !this.sh && this.since > this.box.dwell) { // mandas tú, pero la caja se protege como la real
+      if (this.box.self && this.gear < n && this.shaft() > red * 0.985 && this.demand > 0.1) this.shiftTo(this.gear + 1);
+      else if (this.box.guard && this.gear > 1 && this.shaft() < idle * 1.08) this.shiftTo(this.gear - 1);
     }
 
     // --- rpm y gas ---
@@ -533,12 +572,20 @@ class DriveModel {
         const s = this.sh; s.t += dt;
         const target = Math.max(sh, idle);
         this.rpm = lerp(s.from, target, smooth(s.t / s.dur));
-        if (s.up) gas = s.t < this.box.shift ? 0 : gas * smooth((s.t - this.box.shift) / this.box.engage);
-        else gas = Math.max(gas, s.t < s.dur * 0.75 ? 0.55 : 0);          // golpe de gas al reducir
+        if (s.up) gas *= s.t < s.cut ? this.box.keep : lerp(this.box.keep, 1, smooth((s.t - s.cut) / (s.dur - s.cut)));
+        else gas = Math.max(gas, s.t < s.dur * 0.75 ? this.box.blip : 0);          // golpe de gas al reducir
         if (s.t >= s.dur) {
-          if (s.up && this.hold > 0.55 && e.box !== 'manual' && e.box !== 'auto') this.shiftPop = 1;
+          if (s.up && this.hold > 0.55 && this.box.pop) this.shiftPop = this.box.pop;
           this.rpmV = s.up ? -900 * this.hold : 0; this.sh = null;
         }
+      } else if (this.box.stall) {
+        // convertidor de par: el motor se adelanta a las ruedas hasta que se bloquea
+        const launch = lerp(idle, Math.max(this.box.stall, idle * 1.6), Math.min(1, this.demand * 1.2)), u = sh / launch / 1.3;
+        let target = u < 1 ? launch * (1 + 0.3 * u * u) : sh;
+        if (this.gear < this.box.lock) target += 350 * this.demand * clamp(1 - sh / red, 0, 1);
+        const w = u < 1 ? 8 : this.box.stiff, z = this.box.damp;
+        this.rpmV += ((target - this.rpm) * w * w - 2 * z * w * this.rpmV) * dt;
+        this.rpm += this.rpmV * dt;
       } else {
         // por debajo de cierto giro el embrague patina
         const launch = idle * 1.08 + this.demand * 0.3 * (red - idle);
@@ -580,6 +627,7 @@ class EngineProcessor extends Base {
   apply(s) {
     const d = this.drive;
     for (const k of ['mode', 'style', 'manual', 'scale', 'sens']) if (s[k] !== undefined) d[k] = s[k];
+    if (s.gearbox !== undefined && s.gearbox !== d.gearbox) d.setBox(s.gearbox);
     if (s.pops !== undefined) this.synth.mix.pops = s.pops;
     if (s.cabin !== undefined) this.synth.mix.cabin = s.cabin;
     if (s.volume !== undefined) this.vol = s.volume;
@@ -601,7 +649,7 @@ class EngineProcessor extends Base {
     const out = outs[0], L = out[0], R = out[1] || out[0], N = L.length, fs = this.fs, d = this.drive, s = this.synth;
     if (this.next && this.fade < 0.01) { const e = this.next; this.next = null; s.setEngine(e); d.setEngine(e); }
     d.step(N / fs);
-    if (d.shiftPop) { d.shiftPop = 0; if (s.e.pops * s.mix.pops > 0) s.pop(0.55 * Math.min(1.2, 0.4 + s.e.pops), 0); }
+    if (d.shiftPop) { const k = d.shiftPop; d.shiftPop = 0; if (s.e.pops * s.mix.pops > 0) s.pop(0.55 * k * Math.min(1.2, 0.4 + s.e.pops), 0); }
     const r0 = this.rpmA, l0 = this.loadA, r1 = d.rpm, l1 = d.load, shaft = d.gear > 0 ? d.shaft() / s.e.gears[d.gear - 1] : 0;
     // sube con la velocidad para tapar el ruido de rodadura
     const target = this.mute ? 0 : this.vol * this.vol * (1 + this.road * clamp(d.v / 33, 0, 1.3)) * (1 + (this.coast - 1) * d.overrun);

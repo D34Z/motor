@@ -64,12 +64,20 @@
       </div>
       <label><input type="radio" name="mode" value="demo"> Probar sin coche, con pedales</label>
     </fieldset>
+    <fieldset><legend>Caja de cambios</legend>
+      <label><input type="radio" name="gearbox" value="real"> La real de cada coche</label>
+      <label><input type="radio" name="gearbox" value="manual"> Manual con embrague</label>
+      <label><input type="radio" name="gearbox" value="auto"> Automática, con convertidor de par</label>
+      <label><input type="radio" name="gearbox" value="dct"> Doble embrague</label>
+      <label><input type="radio" name="gearbox" value="seq"> Secuencial de carreras</label>
+      <p id="boxState"></p>
+      <label class="line"><input type="checkbox" name="manual"> Cambiar yo con los botones + y −</label>
+    </fieldset>
     <fieldset><legend>Cuándo cambia de marcha</legend>
       <label><input type="radio" name="style" value="calm"> Tranquilo</label>
-      <label><input type="radio" name="style" value="normal"> Normal</label>
+      <label><input type="radio" name="style" value="normal"> Normal, el propio de cada caja</label>
       <label><input type="radio" name="style" value="sport"> Deportivo</label>
       <label><input type="radio" name="style" value="track"> Circuito, cerca del corte</label>
-      <label class="line"><input type="checkbox" name="manual"> Cambiar yo con los botones + y −</label>
     </fieldset>
     <fieldset><legend>Respuesta</legend>
       <label class="range"><span>Velocidad que oye el motor</span><output></output><input type="range" name="scale" min="1" max="3" step="0.1"></label>

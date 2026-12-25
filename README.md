@@ -41,7 +41,7 @@ Configúralo parado. No manejes el móvil mientras conduces.
 
 ## Cómo funciona
 
-- `audio/engine-worklet.js`: el sonido y la caja. Cada cilindro dispara en su ángulo de cigüeñal; al abrir la válvula suelta su presión en un tubo con reflexiones (colector, silencioso y cola). El orden de encendido y las longitudes dan a cada motor su voz. Encima van admisión, turbo, compresor, engranajes y petardeos. `DriveModel` deduce el gas a partir de la aceleración y decide las marchas.
+- `audio/engine-worklet.js`: el sonido y la caja. Cada cilindro dispara en su ángulo de cigüeñal; al abrir la válvula suelta su presión en un tubo con reflexiones (colector, silencioso y cola). El orden de encendido y las longitudes dan a cada motor su voz. Encima van admisión, turbo, compresor, engranajes y petardeos. `DriveModel` deduce el gas a partir de la aceleración y decide las marchas. `BOXES` tiene el carácter de cada tipo de caja (manual, automática, doble embrague, secuencial, de pedal) y el campo `tr` de cada coche en `js/engines.js` corrige lo suyo.
 - `js/engines.js`: los motores. Para añadir uno, copia una línea y cambia los datos. Las relaciones son aproximadas.
 - `js/speed.js`: convierte el GPS de un dato por segundo en una velocidad continua, con ayuda del acelerómetro.
 - `js/dash.js`: el cuentavueltas.

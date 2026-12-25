@@ -17,6 +17,36 @@ const base = {
 const turbo = (boost, lag, whine, bov, pitch = 1) => ({ type: 'turbo', boost, lag, whine, bov, pitch });
 const blower = (boost, whine, pitch = 1) => ({ type: 'super', boost, whine, pitch });
 
+// Cómo cambia la caja de cada coche: solo lo que se aparta de su tipo (BOXES, en audio/engine-worklet.js).
+// Relaciones combinadas con el grupo que toca cuando la caja lleva dos (Golf, RS3). Los tiempos de cambio
+// publicados son los de R35, LFA, M5 E60, Aventador y WRC; el resto, y todos los puntos de cambio, son estimados.
+const TR = {
+  supra: { shift: 0.26, lo: 2700 }, r34: { shift: 0.24, lo: 2900 }, s2000: { shift: 0.15, engage: 0.2, lo: 3600, hi: 0.95 },
+  sti: { lo: 2700 }, rx7: { lo: 3000 }, ek9: { shift: 0.18, engage: 0.22, lo: 3500, hi: 0.95 }, ae86: { shift: 0.24, lo: 3500 },
+  mx5: { shift: 0.17, engage: 0.22, lo: 3000 }, rx7bp: { shift: 0.18, engage: 0.18, lo: 4800, hi: 0.95, brk: 0.6 },
+  lfa: { shift: 0.12, engage: 0.08, soft: 2.6, damp: 0.4, lo: 3000, brk: 0.5, skip: 2 },
+  r35: { shift: 0.07, engage: 0.08, soft: 2.2, lo: 2100, hi: 0.97 },
+  gt3: { shift: 0.16, engage: 0.18, lo: 3200, hi: 0.95, blip: 0.75 }, gt3992: { shift: 0.035, engage: 0.055, soft: 2.8, lo: 2400, hi: 0.985, brk: 0.55, blip: 0.75 },
+  f458: { shift: 0.03, engage: 0.05, soft: 2.4, lo: 2800, hi: 0.98, blip: 0.75 },
+  aventador: { shift: 0.05, engage: 0.055, soft: 4.5, damp: 0.28, lo: 2700, brk: 0.5, skip: 2, blip: 0.8 },
+  e46: { shift: 0.24, lo: 3000 }, e60: { shift: 0.065, engage: 0.07, soft: 3.6, damp: 0.3, lo: 2700, brk: 0.4, skip: 2 },
+  c63: { shift: 0.12, engage: 0.15, lo: 1900, lock: 3, first: 2, stall: 2400, pop: 0.6, blip: 0.6, keep: 0.5 },
+  quattro: { shift: 0.27, lo: 3200 }, beetle: { shift: 0.33, engage: 0.32, lo: 2400, hi: 0.86, blip: 0.2, skip: 1 },
+  gti: { lo: 1950, pop: 1, self: true }, rs3: { lo: 1900, pop: 1.1, self: true }, rs5: { lo: 1700, pop: 0.6, stall: 2300, self: true },
+  gtidecat: { shift: 0.24, lo: 2500 }, n54: { shift: 0.25, lo: 2300 }, b58: { lo: 1750, pop: 0.4 }, r53: { lo: 2700 }, busso: { shift: 0.25, lo: 2800 },
+  ftype: { lo: 1900, pop: 0.7, blip: 0.6 }, p993: { shift: 0.27, lo: 2900 }, missions: { lo: 2600, hi: 0.98 },
+  f40: { shift: 0.3, lo: 3200, blip: 0.7 }, mclf1: { shift: 0.22, lo: 2800, blip: 0.75 }, chiron: { lo: 1800, soft: 2.4, pop: 0.4 },
+  mustang: { lo: 1800, upskip: true, stall: 2500 }, c7: { lo: 1700, stall: 2300 }, hellcat: { lo: 1700, stall: 2600, blip: 0.5 },
+  must69: { shift: 0.33, engage: 0.28, lo: 2600, blip: 0.4 }, cobra: { shift: 0.3, lo: 2600, blip: 0.5 }, gt40: { shift: 0.28, engage: 0.22, lo: 3600, blip: 0.75, brk: 0.6 },
+  nascar: { shift: 0.12, engage: 0.1, soft: 1.1, lo: 6200, hi: 0.98, blip: 0.8, brk: 0.7, skip: 1 },
+  f1v10: { shift: 0.02, engage: 0.025, lo: 12500, hi: 0.985, stiff: 60 }, f1v12: { shift: 0.04, engage: 0.05, lo: 10500, hi: 0.98 },
+  f1v8: { shift: 0.012, engage: 0.02, keep: 0.5, lo: 12500, hi: 0.985, stiff: 60 }, f1v6: { shift: 0.012, engage: 0.02, keep: 0.6, lo: 8300, hi: 0.91, stiff: 60, pop: 0.6 },
+  '787b': { shift: 0.18, engage: 0.14, lo: 5600, hi: 0.96, blip: 0.8, brk: 0.7 }, gt3cup: { shift: 0.045, engage: 0.05, lo: 5800, hi: 0.98 },
+  s1: { shift: 0.16, engage: 0.14, lo: 4600, hi: 0.95, blip: 0.8, brk: 0.7 }, delta: { shift: 0.15, engage: 0.12, lo: 4300, hi: 0.94, blip: 0.8, brk: 0.7 },
+  wrc: { shift: 0.045, engage: 0.05, lo: 4300, hi: 0.94 }, escort: { shift: 0.16, engage: 0.14, lo: 5200, hi: 0.96, blip: 0.8, brk: 0.7 },
+  r1: { shift: 0.035, engage: 0.045, soft: 2.2, lo: 5000, pop: 0.5, hi: 0.97 }, ducati: { lo: 4300 }, harley: { shift: 0.28, engage: 0.26, lo: 2500, hi: 0.86, blip: 0.15, brk: 0.2 },
+};
+
 export const ENGINES = [
   { id: 'supra', group: 'Japón', name: 'Toyota Supra MkIV', spec: '2JZ-GTE, 6 en línea turbo', paint: '#ff8a2b', fire: even(6), bank: zeros(6),
     idle: 700, redline: 6800, torque: 431, inertia: 0.24, header: 0.42, collector: 0.62, tail: 1.5, muffler: 0.2, mass: 1570,
@@ -26,7 +56,7 @@ export const ENGINES = [
     gears: [3.83, 2.36, 1.69, 1.31, 1, 0.79], final: 3.55, induction: turbo(1, 0.45, 1, 'flutter', 1.1), pops: 0.35 },
   { id: 'lfa', group: 'Japón', name: 'Lexus LFA', spec: '1LR-GUE, V10 a 72 grados', paint: '#ffd21f', fire: even(10), bank: alt(10),
     redline: 9300, torque: 480, inertia: 0.09, header: 0.48, collector: 0.42, tail: 0.7, muffler: 0.12, chamber: 0.24, intake: 0.24, intakeGain: 0.75, mass: 1480,
-    box: 'seq', gears: [3.23, 2.19, 1.61, 1.29, 1.03, 0.92], final: 3.42, wheel: 0.34, pops: 0.25 },
+    box: 'seq', gears: [3.231, 2.188, 1.609, 1.233, 0.97, 0.795], final: 4.3, wheel: 0.34, pops: 0.25 },
   { id: 's2000', group: 'Japón', name: 'Honda S2000', spec: 'F20C, 4 en línea VTEC', paint: '#ff6a5e', fire: even(4), bank: zeros(4), vtec: 6000,
     redline: 9000, torque: 208, inertia: 0.09, header: 0.55, collector: 0.55, tail: 1.3, muffler: 0.3, intakeGain: 0.9, intake: 0.27, mass: 1260,
     gears: [3.13, 2.05, 1.48, 1.16, 0.97, 0.81], final: 4.77, wheel: 0.31, pops: 0.1 },
@@ -62,7 +92,7 @@ export const ENGINES = [
     box: 'dct', gears: [3.75, 2.38, 1.72, 1.34, 1.11, 0.96, 0.84], final: 4.19, wheel: 0.35, pops: 0.25 },
   { id: 'f458', group: 'Europa', name: 'Ferrari 458 Italia', spec: 'V8 de cigüeñal plano 4.5', paint: '#ff5a4d', fire: even(8), bank: alt(8),
     redline: 9000, torque: 540, inertia: 0.13, header: 0.5, collector: 0.6, tail: 0.75, muffler: 0.15, chamber: 0.28, intake: 0.28, intakeGain: 0.7, mass: 1485,
-    box: 'dct', gears: [3.08, 2.19, 1.63, 1.29, 1.03, 0.84, 0.69], final: 4.44, wheel: 0.35, pops: 0.35 },
+    box: 'dct', gears: [3.08, 2.19, 1.63, 1.29, 1.03, 0.84, 0.69], final: 5.143, wheel: 0.35, pops: 0.35 },
   { id: 'aventador', group: 'Europa', name: 'Lamborghini Aventador', spec: 'V12 6.5 atmosférico', paint: '#c8f03c', fire: even(12), bank: alt(12),
     redline: 8500, torque: 690, inertia: 0.2, header: 0.5, collector: 0.55, tail: 0.65, muffler: 0.15, chamber: 0.3, intake: 0.28, intakeGain: 0.7, mass: 1700,
     box: 'seq', gears: [3.91, 2.44, 1.81, 1.46, 1.19, 0.97, 0.84], final: 3.54, wheel: 0.36, pops: 0.7 },
@@ -80,20 +110,20 @@ export const ENGINES = [
     gears: [3.5, 2.08, 1.37, 0.96, 0.76], final: 4.88, induction: turbo(1.4, 0.7, 1, 'flutter'), pops: 0.9 },
   { id: 'gti', group: 'Europa', name: 'Volkswagen Golf GTI', spec: '2.0 TFSI, 4 en línea turbo', paint: '#ff7468', fire: even(4), bank: zeros(4),
     redline: 6900, torque: 280, inertia: 0.13, header: 0.4, collector: 0.55, tail: 1.5, muffler: 0.22, mass: 1340,
-    box: 'dct', gears: [3.36, 2.09, 1.47, 1.1, 0.87, 0.73], final: 3.65, induction: turbo(0.9, 0.4, 0.6, 'vent'), pops: 0.8 },
+    box: 'dct', gears: [3.462, 2.15, 1.464, 1.079, 0.845, 0.712], final: 4.06, induction: turbo(0.9, 0.4, 0.6, 'vent'), pops: 0.8 },
   { id: 'beetle', group: 'Europa', name: 'Volkswagen Escarabajo 1600', spec: 'Bóxer 4 refrigerado por aire', paint: '#a8d8b9', fire: even(4), bank: [0, 0, 1, 1],
     redline: 4500, torque: 110, inertia: 0.13, header: 0.55, collector: 0.45, tail: 0.5, muffler: 0.5, mass: 820, rough: 1.6,
-    gears: [3.8, 2.06, 1.32, 0.89], final: 4.13, wheel: 0.3, pops: 0.1 },
+    gears: [3.8, 2.06, 1.26, 0.89], final: 4.13, wheel: 0.3, pops: 0.1 },
 
   { id: 'rs3', group: 'Europa', name: 'Audi RS3', spec: '2.5 TFSI, 5 en línea turbo', paint: '#8fe36b', fire: even(5), bank: zeros(5),
     idle: 750, redline: 7000, torque: 500, inertia: 0.15, header: 0.4, collector: 0.65, tail: 1.5, muffler: 0.18, mass: 1570,
-    box: 'dct', gears: [3.19, 2.19, 1.41, 1.02, 0.78, 0.58, 0.48], final: 4.8, wheel: 0.33, induction: turbo(1.2, 0.4, 0.7, 'vent'), pops: 0.7 },
+    box: 'dct', gears: [3.563, 2.147, 1.427, 1.022, 0.788, 0.647, 0.54], final: 4.059, wheel: 0.33, induction: turbo(1.2, 0.4, 0.7, 'vent'), pops: 0.7 },
   { id: 'rs5', group: 'Europa', name: 'Audi RS4 y RS5 B9', spec: '2.9 TFSI, V6 biturbo', paint: '#ff5f7a', fire: even(6), bank: alt(6),
     idle: 700, redline: 6800, torque: 600, inertia: 0.19, header: 0.26, collector: 0.8, tail: 1.65, muffler: 0.18, chamber: 0.5, mass: 1740,
     box: 'auto', gears: [5, 3.2, 2.14, 1.72, 1.31, 1, 0.82, 0.64], final: 3.2, wheel: 0.34, induction: turbo(1.1, 0.3, 0.5, 'vent', 1.05), pops: 0.65 },
   { id: 'gtidecat', group: 'Europa', name: 'Volkswagen Golf GTI Mk5 descatalizado', spec: '2.0 TFSI con mapa de petardeos', paint: '#ff9a3d', fire: even(4), bank: zeros(4),
     redline: 7000, torque: 350, inertia: 0.12, header: 0.4, collector: 0.5, tail: 1.4, muffler: 0.03, mass: 1340,
-    gears: [3.36, 2.09, 1.47, 1.1, 0.87, 0.73], final: 3.65, induction: turbo(1.3, 0.45, 1, 'flutter', 1.1), pops: 1.8 },
+    gears: [3.364, 2.087, 1.469, 1.098, 0.869, 0.727], final: 3.94, induction: turbo(1.3, 0.45, 1, 'flutter', 1.1), pops: 1.8 },
   { id: 'n54', group: 'Europa', name: 'BMW 335i E92', spec: 'N54, 6 en línea biturbo descatalizado', paint: '#7fb4ff', fire: even(6), bank: zeros(6),
     idle: 700, redline: 7000, torque: 450, inertia: 0.18, header: 0.38, collector: 0.6, tail: 1.5, muffler: 0.08, mass: 1610,
     gears: [4.06, 2.4, 1.58, 1.19, 1, 0.87], final: 3.08, wheel: 0.33, induction: turbo(1.1, 0.35, 0.8, 'vent', 1.1), pops: 1.1 },
@@ -176,18 +206,18 @@ export const ENGINES = [
     box: 'seq', gears: [3.1, 2.1, 1.6, 1.25, 1, 0.82], final: 4.4, wheel: 0.31, induction: turbo(1.6, 0.3, 1, 'flutter'), pops: 1.6 },
   { id: 'escort', group: 'Competición', name: 'Ford Escort Mk2 RS1800', spec: 'BDA, 4 en línea atmosférico', paint: '#7fd6a4', fire: even(4), bank: zeros(4),
     idle: 1300, redline: 9000, torque: 230, inertia: 0.08, header: 0.65, collector: 0.45, tail: 0.9, muffler: 0.03, intake: 0.2, intakeGain: 1.3, mass: 960, gearWhine: 0.9, rough: 1.9,
-    box: 'seq', gears: [2.9, 2, 1.52, 1.2, 1], final: 4.9, wheel: 0.3, pops: 0.8 },
+    gears: [2.9, 2, 1.52, 1.2, 1], final: 4.9, wheel: 0.3, pops: 0.8 },
   { id: 'r1', group: 'Motos', name: 'Yamaha YZF-R1', spec: '4 en línea crossplane', paint: '#6aa8ff', fire: [0, 270, 450, 540], bank: zeros(4),
     idle: 1200, redline: 13800, torque: 112, inertia: 0.025, header: 0.42, collector: 0.4, tail: 0.45, muffler: 0.15, chamber: 0.22, intake: 0.2, intakeGain: 0.7, mass: 270,
-    box: 'seq', gears: [2.6, 2, 1.67, 1.44, 1.29, 1.17], final: 5.4, wheel: 0.31, pops: 0.2 },
+    box: 'moto', gears: [2.6, 2.176, 1.842, 1.579, 1.381, 1.25], final: 4.187, wheel: 0.31, pops: 0.2 },
   { id: 'ducati', group: 'Motos', name: 'Ducati 1098', spec: 'Bicilíndrica en V a 90 grados', paint: '#ff5f52', fire: [0, 270], bank: zeros(2),
     idle: 1250, redline: 10500, torque: 123, inertia: 0.035, header: 0.7, collector: 0.45, tail: 0.45, muffler: 0.15, chamber: 0.25, intake: 0.25, intakeGain: 0.7, mass: 260, rough: 1.4,
-    gears: [2.47, 1.76, 1.4, 1.18, 1.04, 0.96], final: 5, wheel: 0.32, pops: 0.4 },
+    box: 'moto', gears: [2.467, 1.765, 1.4, 1.182, 1.043, 0.958], final: 4.66, wheel: 0.32, pops: 0.4 },
   { id: 'harley', group: 'Motos', name: 'Harley-Davidson Road King', spec: 'Bicilíndrica en V a 45 grados', paint: '#e8c08a', fire: [0, 315], bank: zeros(2),
     idle: 900, redline: 5500, torque: 150, inertia: 0.09, header: 0.8, collector: 0.35, tail: 0.8, muffler: 0.18, chamber: 0.35, mass: 440, rough: 1.8,
-    gears: [3.34, 2.3, 1.72, 1.41, 1.18, 1], final: 3.4, wheel: 0.33, pops: 0.4 },
+    box: 'moto', gears: [3.34, 2.3, 1.72, 1.41, 1.18, 1], final: 3.4, wheel: 0.33, pops: 0.4 },
 
-].map((e) => ({ ...base, ...e }));
+].map((e) => ({ ...base, ...e, tr: TR[e.id] }));
 
 // Arquitecturas que se pueden elegir al crear un coche propio.
 export const LAYOUTS = {
@@ -205,7 +235,7 @@ export const LAYOUTS = {
   v2: { name: 'Bicilíndrico en V a 90 grados', fire: [0, 270], bank: zeros(2) },
 };
 
-export const BOX_NAMES = { manual: 'manual', auto: 'automática', dct: 'doble embrague', seq: 'secuencial' };
+export const BOX_NAMES = { manual: 'manual', auto: 'automática', dct: 'doble embrague', seq: 'secuencial', moto: 'secuencial de pedal' };
 
 /** Construye un motor completo a partir de los datos del formulario. */
 export function buildCustom(f) {

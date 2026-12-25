@@ -7,7 +7,7 @@ const $ = (id) => document.getElementById(id);
 const now = () => performance.now() / 1000;
 
 /* ---------- datos guardados ---------- */
-const DEFAULTS = { engine: 'supra', mode: 'gps', style: 'normal', manual: false, scale: 1, sens: 1, imu: true, lag: false, pops: 1, cabin: 0.4, road: 0.7, coast: 1, volume: 0.8, audio: 'ambient', night: false, view: 'face' };
+const DEFAULTS = { engine: 'supra', mode: 'gps', style: 'normal', manual: false, gearbox: 'real', scale: 1, sens: 1, imu: true, lag: false, pops: 1, cabin: 0.4, road: 0.7, coast: 1, volume: 0.8, audio: 'ambient', night: false, view: 'face' };
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* modo privado */ } };
 const set = { ...DEFAULTS, ...read('motor.ajustes', {}) };
@@ -20,7 +20,7 @@ let engine = cars().find((e) => e.id === set.engine) || ENGINES[0];
 // Sin etiquetas <audio> ni sesión multimedia: es lo que haría que el móvil parase Spotify.
 let ctx = null, node = null, wanted = false, starting = false;
 const send = (m) => node && node.port.postMessage(m);
-const audioSettings = () => { const { mode, style, manual, scale, sens, pops, cabin, road, coast, volume } = set; return { mode: mode === 'demo' ? 'demo' : 'gps', style, manual, scale: mode === 'demo' ? 1 : scale, sens, pops, cabin, road, coast, volume }; };
+const audioSettings = () => { const { mode, style, manual, gearbox, scale, sens, pops, cabin, road, coast, volume } = set; return { mode: mode === 'demo' ? 'demo' : 'gps', style, manual, gearbox, scale: mode === 'demo' ? 1 : scale, sens, pops, cabin, road, coast, volume }; };
 
 async function openAudio() {
   if ('audioSession' in navigator) { try { navigator.audioSession.type = set.audio; } catch { /* no admitido */ } }
@@ -106,11 +106,12 @@ const dash = new Dash($('dial'));
 const fields = {}; document.querySelectorAll('[data-f]').forEach((n) => { fields[n.dataset.f] = n; });
 const put = (k, v) => { if (fields[k].textContent !== v) fields[k].textContent = v; };
 
+const boxKind = () => (set.gearbox === 'real' ? engine.box : set.gearbox);
 function paintFace() {
   dash.setEngine(engine, set.view !== 'engine'); $('dash').classList.toggle('real', !!dash.face); 
   document.documentElement.style.setProperty('--dim', set.night ? 0.5 : 1);
   $('engineBtn').setAttribute('aria-label', `Cambiar motor. Ahora: ${engine.name}`);
-  const box = BOX_NAMES[engine.box];
+  const box = BOX_NAMES[boxKind()];
   put('name', engine.name); put('spec', `${engine.spec}. ${box[0].toUpperCase() + box.slice(1)} de ${engine.gears.length} marchas`);
 }
 
@@ -199,6 +200,7 @@ function fillSettings() {
   }
   $('imuState').textContent = !wanted || set.mode === 'demo' ? 'Aprende solo hacia dónde apunta el móvil tras unas cuantas aceleraciones y frenadas. Déjalo fijo en un soporte.'
     : tracker.fused ? 'Funcionando.' : tracker.imu.length ? 'Aprendiendo la posición del móvil. Necesita unas cuantas aceleraciones y frenadas.' : 'No llegan datos del acelerómetro.';
+  $('boxState').textContent = set.gearbox === 'real' ? `Ahora, ${engine.name}: ${BOX_NAMES[engine.box]} de ${engine.gears.length} marchas.` : `Conserva las ${engine.gears.length} marchas del ${engine.name}, pero cambia como la caja elegida.`;
   $('lagState').textContent = lagText(); comState();
 }
 function comState() {
@@ -224,7 +226,7 @@ sf.oninput = (e) => {
   if (el.name === 'imu' && !set.imu) set.lag = false;
   save(); layoutControls(); fillSettings();
   send({ type: 'settings', settings: audioSettings() });
-  if (el.name === 'night' || el.name === 'view') paintFace();
+  if (el.name === 'night' || el.name === 'view' || el.name === 'gearbox') paintFace();
   if (el.name === 'mode' && set.mode !== 'commander') com.close();
   if ((el.name === 'mode' || el.name === 'imu' || el.name === 'lag') && wanted) {
     stopSensors(); startSensors();
@@ -273,7 +275,7 @@ $('delCar').onclick = () => {
 
 /* ---------- inicio ---------- */
 paintFace(); layoutControls(); label(); say('Elige motor y ajustes antes de ponerte en marcha'); requestAnimationFrame(frame);
-const VERSION = 17; // la misma que en sw.js
+const VERSION = 18; // la misma que en sw.js
 $('version').textContent = `Versión ${VERSION}, ${ENGINES.length} motores.`;
 const sw = isSecureContext ? navigator.serviceWorker : null;
 if (sw) {

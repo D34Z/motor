@@ -35,6 +35,27 @@ for (const e of ENGINES) for (const style of Object.keys(STYLES)) {
   check(d.gear === 0 && Math.abs(d.rpm - e.idle) < e.idle * 0.15, `${e.id} ${style}: no vuelve al ralentí (${d.gear}, ${Math.round(d.rpm)})`);
 }
 
+console.log('Carácter de cada caja');
+{
+  const car = (id, o = {}) => { const d = new DriveModel(ENGINES.find((e) => e.id === id)); Object.assign(d, o); d.setBox(o.gearbox || 'real'); d.start(); return d; };
+  const run = (d, s, v) => { const seen = []; for (let t = 0; t < s; t += 0.00267) { d.vT = v(t); d.step(0.00267); if (seen.at(-1) !== d.gear) seen.push(d.gear); } return seen; };
+  // elegir otra caja no debe provocar dudas ni pasarse del corte
+  for (const kind of ['manual', 'auto', 'dct', 'seq']) for (const e of ENGINES) {
+    const d = car(e.id, { gearbox: kind }); let last = 0, n = 0, max = 0;
+    for (let t = 0; t < 66; t += 0.0107) { d.vT = profile(t); d.step(0.0107); if (d.gear !== last) { if (t > 27 && t < 49) n++; last = d.gear; } max = Math.max(max, d.rpm); }
+    check(n <= 1 && max <= e.redline * 1.02 && d.gear === 0, `${e.id} con caja ${kind}: ${n} cambios en crucero, ${Math.round(max)} rpm`);
+  }
+  const kick = (id) => { const d = car(id); run(d, 30, (t) => Math.min(22, t * 1.2)); const g = d.gear, s = run(d, 2.5, (t) => 22 + t * 4.5); return [g, ...s.slice(1)]; };
+  const zf = kick('b58'), h = kick('r1'); console.log('  a fondo desde 80 km/h: BMW M340i', zf.join(' '), ', Yamaha R1', h.join(' '));
+  check(zf[1] <= zf[0] - 2, 'la automática no baja varias marchas de golpe'); check(h.every((g, i) => !i || g >= h[i - 1] - 1), 'la secuencial se salta marchas');
+  check(run(car('c63'), 8, (t) => t)[1] === 2, 'el C63 no sale en segunda'); check(run(car('c63', { style: 'sport' }), 8, (t) => t)[1] === 1, 'el C63 deportivo no sale en primera');
+  const hand = (id) => { const d = car(id, { manual: true }); d.vT = 0; run(d, 2, () => 0); for (const v of [1, 9, 15]) { d.request(1); run(d, 2, () => v); } const top = d.gear; run(d, 6, () => 0); return [top, d.gear]; };
+  check(String(hand('r35')) === '3,1', 'la de doble embrague no baja sola al parar'); check(String(hand('supra')) === '3,3', 'la manual cambia sin permiso');
+  const time = (id, hold) => { const d = car(id); d.running = true; d.v = d.vT = 25; d.gear = 2; d.rpm = 5000; d.hold = hold; d.shiftTo(3); return Math.round(d.sh.dur * 1000); };
+  for (const id of ['beetle', 'supra', 's2000', 'b58', 'aventador', 'e60', 'r35', 'f458', 'wrc', 'f1v8']) console.log(' ', id.padEnd(10), `cambio suave ${time(id, 0.1)} ms, a fondo ${time(id, 1)} ms`);
+  check(time('beetle', 1) > time('supra', 1) && time('supra', 1) > time('r35', 1) && time('r35', 1) > time('f458', 1) && time('f458', 1) > time('f1v8', 1), 'orden de rapidez');
+}
+
 console.log('Banco de pruebas a fondo');
 for (const e of ENGINES) {
   const d = new DriveModel(e); d.mode = 'demo'; d.style = 'sport'; d.start();

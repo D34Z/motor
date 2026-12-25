@@ -107,7 +107,7 @@ const fields = {}; document.querySelectorAll('[data-f]').forEach((n) => { fields
 const put = (k, v) => { if (fields[k].textContent !== v) fields[k].textContent = v; };
 
 function paintFace() {
-  dash.setEngine(engine, set.view !== 'engine'); $('dash').classList.toggle('real', !!dash.face); $('dash').classList.toggle('wide', !!dash.face?.wide);
+  dash.setEngine(engine, set.view !== 'engine'); $('dash').classList.toggle('real', !!dash.face); 
   document.documentElement.style.setProperty('--dim', set.night ? 0.5 : 1);
   $('engineBtn').setAttribute('aria-label', `Cambiar motor. Ahora: ${engine.name}`);
   const box = BOX_NAMES[engine.box];
@@ -139,6 +139,7 @@ function frame() {
   const s = state;
   shown += (s.rpm - shown) * 0.45;
   dash.draw(s, shown, set.mode !== 'demo' ? set.scale : 1);
+  $('dash').classList.toggle('full', !!dash.face && !dash.face.engine);
   $('dash').classList.toggle('cutting', !!s.cut);
   $('dash').classList.toggle('peak', s.running && s.rpm > engine.redline * 0.9);
   put('gear', s.gear > 0 ? String(s.gear) : 'N'); fields.gear.classList.toggle('two', s.gear > 9);
@@ -272,7 +273,7 @@ $('delCar').onclick = () => {
 
 /* ---------- inicio ---------- */
 paintFace(); layoutControls(); label(); say('Elige motor y ajustes antes de ponerte en marcha'); requestAnimationFrame(frame);
-const VERSION = 13; // la misma que en sw.js
+const VERSION = 14; // la misma que en sw.js
 $('version').textContent = `Versión ${VERSION}, ${ENGINES.length} motores.`;
 const sw = isSecureContext ? navigator.serviceWorker : null;
 if (sw) {
@@ -295,7 +296,7 @@ $('update').onclick = async () => {
       if (r) {
         await r.update(); const w = r.installing;
         if (w) await new Promise((ok, no) => { w.onstatechange = () => { if (w.state === 'activated') ok(); if (w.state === 'redundant') no(); }; });
-      } else await Promise.all(['./', 'css/style.css', 'js/app.js', 'js/engines.js', 'js/speed.js', 'js/dash.js', 'js/faces.js', 'js/commander.js', 'audio/engine-worklet.js'].map((f) => fetch(f, { cache: 'reload' })));
+      } else await Promise.all(['./', 'css/style.css', 'js/app.js', 'js/engines.js', 'js/speed.js', 'js/dash.js', 'js/faces.js', 'js/clusters.js', 'js/commander.js', 'audio/engine-worklet.js'].map((f) => fetch(f, { cache: 'reload' })));
       location.reload();
     }
   } catch { say('No se ha podido actualizar. Comprueba la conexión e inténtalo otra vez.'); }

@@ -34,7 +34,11 @@ body {
 .gear b { transition: color .08s; transform-origin: 0 100%; }
 .gear b.two { transform: scaleX(.78); }
 .real .rpm { display: none; }
-@container (min-aspect-ratio: 115/100) { .wide .who { width: 19cqw; } }
+/* cuadro completo: solo queda el nombre y el estado, en las esquinas */
+.full .gear, .full .speed, .full .who span { display: none; }
+.full .who, .full .status { top: 6px; width: 24cqw; color: #f1efe8; text-shadow: 0 0 3px #000, 0 1px 5px #000, 0 0 9px #000; }
+.full .who b { font-size: clamp(12px, 1.5cqw, 20px); color: inherit; }
+.full .status { font-size: 12px; }
 .peak .gear b, .cutting .rpm b { color: var(--hot); }
 #engineBtn { position: absolute; z-index: 3; clip-path: none; left: 0; top: 0; width: 32%; height: 34%; min-height: 0; background: none; border: 0; }
 #engineBtn:focus-visible { outline-offset: -6px; }
@@ -91,6 +95,7 @@ input[type=radio], input[type=checkbox] { width: 22px; height: 22px; flex: none;
 #eErr { color: #ff8a5e; font-weight: 700; min-height: 1.4em; margin-top: 12px; }
 
 @container (max-aspect-ratio: 115/100) {
+  .full .who, .full .status { top: 1.4cqh; } .full .who { width: 60cqw; } .full .status { width: 32cqw; } .full .who b { font-size: 4.6cqw; }
   .who { top: 2cqh; width: 60cqw; } .who b { font-size: 5cqw; } .status { top: 2cqh; width: 30cqw; }
   .gear b.two { transform: none; } .gear b { font-size: min(21cqh, 36cqw); } .speed b { font-size: min(17cqh, 24cqw); }
   .rpm { bottom: auto; top: calc(21cqh + min(68cqw, 44cqh)); } .rpm b { font-size: 7cqw; }

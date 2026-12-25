@@ -1,4 +1,5 @@
 // Cuadros de instrumentos de cada coche, dibujados a mano a partir de fotos. Sin logotipos ni tipografías originales.
+// Aquí están los cuentavueltas y las pantallas; el cuadro completo de cada coche se monta en clusters.js.
 // Cada cuadro tiene base(g, R), que se dibuja una vez, y live(g, R, s), que se dibuja en cada fotograma.
 // Los redondos usan el centro de la esfera como origen y R como radio; los anchos (wide) usan su propio sistema de coordenadas.
 
@@ -178,8 +179,9 @@ const smallNeedle = (g, R, y, warm, color) => { g.save(); g.translate(0, y); nee
  */
 function dial(o) {
   const A = (rpm) => { const x = clamp(rpm, 0, o.max * 1.012); if (!o.map) return (o.a0 + o.sweep * x / o.max) * RAD; const i = Math.min(o.map.length - 2, Math.floor(x / 1000)); return (o.map[i] + (o.map[i + 1] - o.map[i]) * (x / 1000 - i)) * RAD; };
+  const val = (s) => o.val === 'kmh' ? Math.max(s.kmh, (s.sweep || 0) * o.max) : s.rpm;
   return {
-    max: o.max, sweep: !!o.hello, ang: A,
+    o, max: o.max, sweep: !!o.hello, ang: A,
     base(g, R) {
       const rim = 1 - (o.rimW ?? 0.05); disc(g, 0, 0, R, o.rim ? sheen(g, R, o.rim) : '#0b0c0d'); disc(g, 0, 0, R * rim, '#060707');
       const f = g.createRadialGradient(0, -R * 0.2, R * 0.05, 0, 0, R * rim); f.addColorStop(0, o.face[0]); f.addColorStop(1, o.face[1]); disc(g, 0, 0, R * (rim - 0.012), f);
@@ -188,13 +190,13 @@ function dial(o) {
       const t = o.ticks;
       if (t) { const [E, M, e] = t.every || [1000, 500, 100], w = t.w || [0.018, 0.012, 0.008]; for (let q = 0; q <= o.max; q += e) { const k = q % E === 0 ? 0 : q % M === 0 ? 1 : 2; if (t.len[k] && !(t.min > q)) ray(g, A(q), R * t.r, R * (t.r - t.len[k]), R * w[k], t.red && q >= t.from ? t.red : t.c); } }
       const n = o.nums, st = { ...n.st, h: n.st.h * R };
-      for (let q = 0; q <= o.max / 1000; q++) { if (n.skip?.includes(q)) continue; const a = A(q * 1000); number(g, String(n.div === 100 ? q * 10 : n.div === 1 ? q * 1000 : q), Math.cos(a) * R * n.r, Math.sin(a) * R * n.r, st, n.red && q * 1000 >= n.from ? n.red : n.c, n.rot ? a + Math.PI / 2 : 0); }
+      const by = n.step || 1000; for (let q = 0; q <= o.max / by; q++) { if (n.skip?.includes(q)) continue; const a = A(q * by); number(g, String(n.step ? q * by : n.div === 100 ? q * 10 : n.div === 1 ? q * 1000 : q), Math.cos(a) * R * n.r, Math.sin(a) * R * n.r, st, n.red && q * by >= n.from ? n.red : n.c, n.rot ? a + Math.PI / 2 : 0); }
       for (const [x, lx, ly, z, c, p] of o.labels || []) label(g, x, lx * R, ly * R, z * R, c, p || 600);
       o.extra?.(g, R, A);
     },
     live(g, R, s) {
       o.over?.(g, R, s, A); const n = o.needle, h = o.hub;
-      if (n) { if (n.from) { g.save(); g.rotate(A(s.rpm)); g.fillStyle = n.c; g.beginPath(); g.moveTo(n.from * R, -n.w0 * R); g.lineTo(n.r * R, -n.w1 * R); g.lineTo(n.r * R, n.w1 * R); g.lineTo(n.from * R, n.w0 * R); g.fill(); g.restore(); } else needle(g, A(s.rpm), n.r * R, (n.back || 0) * R, n.w0 * R, n.w1 * R, n.c, R); }
+      if (n) { if (n.from) { g.save(); g.rotate(A(val(s))); g.fillStyle = n.c; g.beginPath(); g.moveTo(n.from * R, -n.w0 * R); g.lineTo(n.r * R, -n.w1 * R); g.lineTo(n.r * R, n.w1 * R); g.lineTo(n.from * R, n.w0 * R); g.fill(); g.restore(); } else needle(g, A(val(s)), n.r * R, (n.back || 0) * R, n.w0 * R, n.w1 * R, n.c, R); }
       if (h) { disc(g, 0, 0, R * h.r, h.edge || '#050505'); disc(g, 0, 0, R * h.r * 0.93, h.c ? sheen(g, R * h.r, h.c) : '#0c0d0e'); if (h.dot) disc(g, 0, 0, R * h.r * 0.35, h.dot); }
       o.top?.(g, R, s, A);
     },
@@ -231,7 +233,6 @@ const ek9 = dial({ max: 10000, a0: 146, sweep: 250, rim: BLACK, rimW: 0.04, face
   ticks: { r: 0.92, len: [0.12, 0.09, 0.05], every: [1000, 500, 250], w: [0.024, 0.014, 0.01], c: W }, nums: { r: 0.67, st: { ...JP, h: 0.16, t: 0.19 }, c: W, div: 1000 }, labels: [['x1000r/min', 0, -0.32, 0.075, W, 500]], needle: { r: 0.88, back: 0.02, w0: 0.03, w1: 0.012, c: '#ffd21c' }, hub: { r: 0.14, c: BLACK } });
 const ae86 = dial({ max: 8000, a0: 160, sweep: 220, rimW: 0.02, face: ['#17191a', '#0e0f10'], arcs: [[0.88, 0.03, 7500, 8000, '#ff4a26']],
   ticks: { r: 0.93, len: [0.12, 0.085, 0.05], every: [1000, 500, 100], w: [0.02, 0.013, 0.007], c: '#e4e6df', red: '#ff4a26', from: 7500 }, nums: { r: 0.69, st: { ...DIN, h: 0.13, t: 0.13, lean: 0.1 }, c: '#e4e6df', div: 1000 }, labels: [['x1000r/min', 0, 0.3, 0.08, '#e4e6df', 500]],
-  extra(g, R) { g.strokeStyle = '#3a3d3e'; g.lineWidth = R * 0.008; g.beginPath(); g.moveTo(-R * 0.72, R * 0.52); g.lineTo(R * 0.72, R * 0.52); g.stroke(); for (const [t, x] of [['C', -0.55], ['H', -0.13], ['E', 0.13], ['F', 0.55]]) label(g, t, x * R, R * 0.66, R * 0.075, '#e4e6df'); for (const x of [-0.34, 0.34]) { g.strokeStyle = '#e4e6df'; g.lineWidth = R * 0.01; g.beginPath(); g.moveTo((x - 0.13) * R, R * 0.66); g.lineTo((x + 0.13) * R, R * 0.66); g.stroke(); } },
   needle: { r: 0.88, back: 0.12, w0: 0.02, w1: 0.009, c: '#ff9a3a' }, hub: { r: 0.1, c: BLACK } });
 const mx5 = dial({ max: 8000, a0: 148, sweep: 248, rim: CHROME, rimW: 0.035, face: ['#17191b', '#0b0c0d'], ticks: { r: 0.93, len: [0.12, 0.09, 0.055], every: [1000, 500, 100], w: [0.018, 0.012, 0.007], c: W, red: '#ff6a2a', from: 7000 }, nums: { r: 0.69, st: { ...VDO, h: 0.14, t: 0.125 }, c: W, div: 1000 },
   labels: [['X1000 RPM', 0, 0.36, 0.085, W, 500]], needle: { r: 0.88, back: 0.18, w0: 0.02, w1: 0.008, c: '#f5f3ea' }, hub: { r: 0.12, c: BLACK } });
@@ -401,3 +402,5 @@ export const FACES = {
   must69, e46, s2000, supra, r34, lfa, sti, rx7, rx7bp, ek9, ae86, mx5, r35, gt3, gt3992, f458, aventador, e60, n54, c63, quattro, gti, gtidecat: gti, beetle, rs3, rs5, b58, r53, busso, ftype, p993, missions, f40, mclf1, chiron,
   mustang, c7, hellcat, cobra, gt40, nascar, f1v10, f1v12, f1v8, f1v6, '787b': b787, gt3cup, s1, delta, wrc, escort, r1, ducati, harley,
 };
+
+export { TAU, RAD, clamp, W, CHROME, SILVER, BLACK, DARK, DIN, dial, disc, ray, label, number, needle, sheen, box, vgrad, speed };

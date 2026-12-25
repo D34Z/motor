@@ -44,7 +44,8 @@ Configúralo parado. No manejes el móvil mientras conduces.
 - `audio/engine-worklet.js`: el sonido y la caja. Cada cilindro dispara en su ángulo de cigüeñal; al abrir la válvula suelta su presión en un tubo con reflexiones (colector, silencioso y cola). El orden de encendido y las longitudes dan a cada motor su voz. Encima van admisión, turbo, compresor, engranajes y petardeos. `DriveModel` deduce el gas a partir de la aceleración y decide las marchas.
 - `js/engines.js`: los motores. Para añadir uno, copia una línea y cambia los datos. Las relaciones son aproximadas.
 - `js/speed.js`: convierte el GPS de un dato por segundo en una velocidad continua, con ayuda del acelerómetro.
-- `js/dash.js`: el cuentavueltas y el dibujo del motor.
+- `js/dash.js`: el cuentavueltas.
+- `js/engine-view.js`: el motor en movimiento. Lo fijo se pinta una vez; en cada fotograma, solo lo que se mueve.
 - `js/app.js`, `css/style.css`, `index.html`: la pantalla.
 - `fonts/motor.ttf`: la letra, generada por `tools/make-font.mjs`.
 - `js/commander.js`: lectura opcional del S3XY Commander por Bluetooth, solo en Chrome para Android. Protocolo documentado por la comunidad en [S3XYCommander](https://github.com/niklaswa/S3XYCommander) (MIT); no es oficial.

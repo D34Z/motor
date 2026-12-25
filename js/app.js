@@ -273,7 +273,7 @@ $('delCar').onclick = () => {
 
 /* ---------- inicio ---------- */
 paintFace(); layoutControls(); label(); say('Elige motor y ajustes antes de ponerte en marcha'); requestAnimationFrame(frame);
-const VERSION = 14; // la misma que en sw.js
+const VERSION = 15; // la misma que en sw.js
 $('version').textContent = `Versión ${VERSION}, ${ENGINES.length} motores.`;
 const sw = isSecureContext ? navigator.serviceWorker : null;
 if (sw) {
@@ -296,7 +296,7 @@ $('update').onclick = async () => {
       if (r) {
         await r.update(); const w = r.installing;
         if (w) await new Promise((ok, no) => { w.onstatechange = () => { if (w.state === 'activated') ok(); if (w.state === 'redundant') no(); }; });
-      } else await Promise.all(['./', 'css/style.css', 'js/app.js', 'js/engines.js', 'js/speed.js', 'js/dash.js', 'js/faces.js', 'js/clusters.js', 'js/commander.js', 'audio/engine-worklet.js'].map((f) => fetch(f, { cache: 'reload' })));
+      } else await Promise.all(['./', 'css/style.css', 'js/app.js', 'js/engines.js', 'js/speed.js', 'js/dash.js', 'js/faces.js', 'js/clusters.js', 'js/engine-view.js', 'js/commander.js', 'audio/engine-worklet.js'].map((f) => fetch(f, { cache: 'reload' })));
       location.reload();
     }
   } catch { say('No se ha podido actualizar. Comprueba la conexión e inténtalo otra vez.'); }

@@ -2,175 +2,13 @@
 
 import { FACES } from './faces.js';
 import { cluster } from './clusters.js';
+import { EngineView } from './engine-view.js';
 
 const INK = '#e4e1d8', MID = '#8b8a84', LINE = '#2b2d2f', HOT = '#ff5c22', AMBER = '#ffb02e';
-const STEEL = ['#17191b', '#212427', '#2e3235', '#43484c'];
 const TAU = Math.PI * 2, RAD = Math.PI / 180;
 const FONT = 'Motor, "DIN Alternate", Bahnschrift, sans-serif';
 const stored = () => { try { return JSON.parse(localStorage.getItem('motor.km')) || {}; } catch { return {}; } };
 const lerp = (a, b, t) => a + (b - a) * t;
-
-/** Disposición física del bloque, deducida de la descripción. */
-function shapeOf(e) {
-  if (e.rotary) return 'rotary';
-  if (/\bV\d|W16|en V/.test(e.spec)) return 'v';
-  return /bóxer/i.test(e.spec) ? 'flat' : 'inline';
-}
-// En qué hueco de la fila va cada cilindro según su orden de encendido
-const SLOTS = { 3: [0, 2, 1], 4: [0, 2, 3, 1], 5: [0, 1, 3, 4, 2], 6: [0, 4, 2, 5, 1, 3], 8: [0, 4, 2, 6, 1, 5, 3, 7] };
-
-/** Contorno convexo de una nube de puntos 2D. */
-function hull(p) {
-  p = p.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const half = (q) => {
-    const h = [];
-    for (const c of q) {
-      while (h.length > 1 && (h.at(-1)[0] - h.at(-2)[0]) * (c[1] - h.at(-2)[1]) - (h.at(-1)[1] - h.at(-2)[1]) * (c[0] - h.at(-2)[0]) <= 0) h.pop();
-      h.push(c);
-    }
-    h.pop(); return h;
-  };
-  return half(p).concat(half(p.reverse()));
-}
-
-class EngineView {
-  constructor(e) {
-    this.e = e; this.shape = shapeOf(e); this.angle = 0;
-    const n = e.fire.length, two = this.shape === 'v' || this.shape === 'flat';
-    const seen = [0, 0];
-    this.cyl = e.fire.map((f, i) => {
-      const row = two ? (e.bank.some(Boolean) ? e.bank[i] : n === 4 ? i >> 1 : i % 2) : 0;
-      return { fire: f, row, k: seen[row]++, i };
-    });
-    this.per = Math.max(...seen);
-    for (const c of this.cyl) {
-      const s = SLOTS[this.per]; c.x = (s ? s[c.k] : c.k) + (c.row ? 0.42 : 0);
-      c.tilt = this.shape === 'v' ? (c.row ? 1 : -1) * (n === 2 ? 40 : 42) * RAD : this.shape === 'flat' ? (c.row ? 1 : -1) * 84 * RAD : 0;
-    }
-    this.len = this.per + (two ? 0.42 : 0);
-    // primera pasada invisible para saber cuánto ocupa y centrarlo
-    this.cx = this.cy = 0; this.s = 1; this.box = [1e9, 1e9, -1e9, -1e9];
-    const g = document.createElement('canvas').getContext('2d'); this.draw(g, 0, 0, 0, 0);
-    this.bounds = this.box; this.box = null;
-  }
-  fit(cx, cy, w, h) {
-    const [a, b, c, d] = this.bounds; this.s = Math.min(w / (c - a), h / (d - b));
-    this.cx = cx - (a + c) / 2 * this.s; this.cy = cy - (b + d) / 2 * this.s;
-  }
-  p(x, y, z) { // x: a lo largo del cigüeñal, y: hacia el observador, z: arriba
-    x -= this.len / 2;
-    const u = x * 0.87 - y * 0.6, v = x * 0.3 + y * 0.32 - z * 0.92;
-    if (this.box) { const b = this.box; b[0] = Math.min(b[0], u); b[1] = Math.min(b[1], v); b[2] = Math.max(b[2], u); b[3] = Math.max(b[3], v); }
-    return [this.cx + u * this.s, this.cy + v * this.s];
-  }
-  poly(g, pts, fill, stroke = INK, a = 1) {
-    g.beginPath(); pts.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]))); g.closePath();
-    if (fill) { g.fillStyle = fill; g.fill(); }
-    if (stroke) { g.globalAlpha = a; g.strokeStyle = stroke; g.stroke(); g.globalAlpha = 1; }
-  }
-  /** Cilindro macizo entre dos puntos, con la tapa del extremo b visible. */
-  tube(g, a, b, r, fill, cap, stroke = INK, alpha = 1) {
-    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d) || 1; d.forEach((_, i) => { d[i] /= L; });
-    const u = Math.abs(d[0]) > 0.9 ? [0, 1, 0] : [1, 0, 0];
-    const v = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]];
-    const ring = (c) => Array.from({ length: 20 }, (_, i) => { const t = i / 20 * TAU, s = Math.sin(t) * r, k = Math.cos(t) * r; return this.p(c[0] + u[0] * k + v[0] * s, c[1] + u[1] * k + v[1] * s, c[2] + u[2] * k + v[2] * s); });
-    const ra = ring(a), rb = ring(b);
-    this.poly(g, hull(ra.concat(rb)), fill, stroke, alpha); if (cap) this.poly(g, rb, cap, stroke, alpha);
-  }
-  slab(g, x0, x1, y0, y1, z0, z1, fill, alpha = 0.7) {
-    const q = (x, y, z) => this.p(x, y, z);
-    this.poly(g, [q(x0, y0, z1), q(x1, y0, z1), q(x1, y1, z1), q(x0, y1, z1)], STEEL[2], INK, alpha);
-    this.poly(g, [q(x0, y1, z1), q(x1, y1, z1), q(x1, y1, z0), q(x0, y1, z0)], fill, INK, alpha);
-    this.poly(g, [q(x1, y0, z1), q(x1, y1, z1), q(x1, y1, z0), q(x1, y0, z0)], STEEL[0], INK, alpha);
-  }
-  hose(g, pts, w, hot) { // tubo doblado
-    const q = pts.map((a) => this.p(...a)); g.lineCap = 'butt'; g.lineJoin = 'round';
-    const path = () => { g.beginPath(); g.moveTo(...q[0]); g.bezierCurveTo(...q[1], ...q[2], ...q[3]); };
-    path(); g.strokeStyle = MID; g.lineWidth = w * this.s + 2.4; g.stroke();
-    path(); g.strokeStyle = STEEL[1]; g.lineWidth = w * this.s; g.stroke();
-    if (hot > 0.03) { path(); g.globalAlpha = hot; g.strokeStyle = HOT; g.stroke(); g.globalAlpha = 1; }
-  }
-
-  draw(g, angle, load, spool, running) {
-    const e = this.e, L = this.len, R = 0.26, lw = 1.1; g.lineWidth = lw; g.lineJoin = 'round';
-    const phase = (c) => ((angle - c.fire) % 720 + 720) % 720;
-    const flat = this.shape === 'flat', rotary = this.shape === 'rotary';
-    const jobs = []; const add = (depth, f) => jobs.push([depth, f]);
-    const cy = this.box ? 0.4 : 0;
-    // cárter
-    add(-9, () => this.slab(g, -0.55, L - 0.4, -0.42, 0.42, -0.72, flat || rotary ? -0.42 : -0.34, STEEL[1], 0.5));
-    // volante y cigüeñal
-    add(-8, () => this.tube(g, [-0.95, 0, 0], [-0.75, 0, 0], rotary ? 0.45 : 0.62, STEEL[1], STEEL[2], INK, 0.8));
-    add(-7, () => this.tube(g, [-0.75, 0, 0], [L - 0.3, 0, 0], 0.09, STEEL[3], STEEL[3], INK, 0.8));
-
-    const exits = [];
-    if (rotary) {
-      const m = Math.max(1, this.per / 2);
-      for (let j = 0; j < m; j++) {
-        const x = (j + 0.2) * (L / m), th = angle * RAD + j * Math.PI, w = 0.42 * Math.min(1.6, L / m);
-        const ox = (t) => { const k = 0.78 + 0.13 * Math.cos(2 * t); return [Math.sin(t) * k, Math.cos(t) * k]; };
-        const ring = (f, xx) => Array.from({ length: 36 }, (_, i) => { const [y, z] = f(i / 36 * TAU); return this.p(xx, y, z); });
-        const rotor = (t) => { const k = 0.6 + 0.07 * Math.cos(3 * t), a = t + th / 3; return [Math.sin(a) * k + 0.1 * Math.sin(th), Math.cos(a) * k + 0.1 * Math.cos(th)]; };
-        add(x, () => {
-          const hit = this.cyl.filter((c) => Math.round(c.fire / 180) % m === j % m).reduce((q, c) => Math.max(q, Math.exp(-phase(c) / 60)), 0) * running;
-          this.poly(g, hull(ring(ox, x).concat(ring(ox, x + w))), STEEL[1], INK, 0.7); this.poly(g, ring(ox, x + w), STEEL[0], INK, 0.9);
-          if (hit > 0.05) { g.globalAlpha = hit * 0.55; this.poly(g, ring(ox, x + w), HOT, null); g.globalAlpha = 1; }
-          this.poly(g, ring(rotor, x + w), STEEL[3], INK, 1); this.poly(g, ring((t) => [0.15 * Math.sin(t) + 0.1 * Math.sin(th), 0.15 * Math.cos(t) + 0.1 * Math.cos(th)], x + w), STEEL[0], INK, 1);
-        });
-        exits.push({ a: [x + w / 2, 0.75, -0.2], row: 0, c: this.cyl[j] });
-      }
-    } else {
-      for (const c of this.cyl) {
-        const s = Math.sin(c.tilt), k = Math.cos(c.tilt), at = (d, o = 0) => [c.x, s * d + k * o, k * d - s * o];
-        const ph = phase(c), a = ph * RAD, pin = [R * Math.cos(a), R * Math.sin(a)];
-        const top = pin[0] + Math.sqrt(0.78 * 0.78 - pin[1] * pin[1]);
-        const hit = running * (ph < 180 ? Math.exp(-ph / 55) : 0);
-        const front = c.x + (flat || c.tilt ? s * 1.2 : 0);
-        add(front, () => {
-          this.tube(g, at(0.62), at(1.36), 0.37, 'rgba(23,25,27,.72)', null, INK, 0.4);           // camisa
-          g.lineWidth = Math.max(2, 0.1 * this.s); g.strokeStyle = MID; g.beginPath(); g.moveTo(...this.p(...at(pin[0], pin[1]))); g.lineTo(...this.p(...at(top))); g.stroke(); g.lineWidth = lw;
-          this.tube(g, at(top - 0.12), at(top + 0.17), 0.32, STEEL[2], STEEL[3], INK, 0.95);        // pistón
-          if (hit > 0.05) { g.globalAlpha = hit * (0.35 + 0.6 * load); this.tube(g, at(top + 0.17), at(1.36), 0.32, HOT, null, null); g.globalAlpha = 1; }
-        });
-        exits.push({ a: at(1.45, c.tilt < 0 ? -0.42 : 0.42), row: c.row, c });
-      }
-      // culatas: solo el contorno, para dejar ver los pistones
-      for (const row of new Set(this.cyl.map((c) => c.row))) {
-        const t = this.cyl.find((c) => c.row === row).tilt, s = Math.sin(t), k = Math.cos(t), at = (x, d, o) => this.p(x, s * d + k * o, k * d - s * o);
-        const x0 = -0.5 + (row ? 0.42 : 0), x1 = x0 + this.per;
-        add(L + s, () => {
-          const f = 1.38, h = 1.68;
-          this.poly(g, hull([x0, x1].flatMap((x) => [[f, -0.4], [f, 0.4], [h, -0.3], [h, 0.3]].map(([d, o]) => at(x, d, o)))), 'rgba(33,36,39,.9)', INK, 0.85);
-          this.poly(g, [at(x1, f, -0.4), at(x1, f, 0.4), at(x1, h, 0.3), at(x1, h, -0.3)], STEEL[2], INK, 0.85);
-          this.poly(g, [at(x0, h, -0.3), at(x1, h, -0.3), at(x1, h, 0.3), at(x0, h, 0.3)], STEEL[3], INK, 0.6);
-        });
-      }
-    }
-    // escape: un tubo por cilindro hasta el colector y salida
-    const turbo = e.induction.type === 'turbo';
-    for (const row of new Set(exits.map((q) => q.row))) {
-      const back = !rotary && this.cyl.some((c) => c.tilt < 0) && row === 0;
-      const end = back ? [L + 0.45, -1.45, -0.05] : [L + 0.45, 1.35, -0.35];
-      const list = exits.filter((q) => q.row === row).sort((a, b) => a.a[0] - b.a[0]), w = Math.min(0.2, 0.34 - 0.02 * list.length);
-      add(back ? -9.5 : 40, () => {
-        for (const { a, c } of list) {
-          const ph = phase(c), hot = running * (ph > 138 && ph < 420 ? Math.exp(-(ph - 138) / 110) : 0) * (0.3 + 0.6 * load);
-          const out = back ? -0.55 : 0.75;
-          this.hose(g, [a, [a[0] + 0.1, a[1] + out, a[2] + 0.12], [end[0] - 0.9, end[1], end[2] + 0.25], end], w, hot);
-        }
-        g.lineWidth = lw;
-        this.tube(g, end, [end[0] + 0.5, end[1], end[2] - 0.08], 0.17, STEEL[2], STEEL[1], INK, 0.9);
-        if (turbo) {
-          const c = [end[0] + 0.5, end[1], end[2] - 0.08], f = [c[0] + 0.3, c[1], c[2]]; this.tube(g, c, f, 0.36, STEEL[1], STEEL[0], INK, 1);
-          for (let i = 0; i < 9; i++) { const t = i / 9 * TAU + this.angle * 0.02 * (0.3 + spool * 3); g.strokeStyle = INK; g.globalAlpha = 0.75; g.beginPath(); g.moveTo(...this.p(f[0], f[1] + 0.07 * Math.sin(t), f[2] + 0.07 * Math.cos(t))); g.lineTo(...this.p(f[0], f[1] + 0.3 * Math.sin(t + 0.5), f[2] + 0.3 * Math.cos(t + 0.5))); g.stroke(); g.globalAlpha = 1; }
-        } else this.tube(g, [end[0] + 0.5, end[1], end[2] - 0.08], [end[0] + 1.15, end[1], end[2] - 0.12], 0.24, STEEL[1], STEEL[0], INK, 0.9);
-      });
-    }
-    if (e.induction.type === 'super') { const v = this.shape === 'v'; add(30, () => this.slab(g, 0, L - 0.8, v ? -0.3 : -1.0, v ? 0.3 : -0.55, v ? 1.35 : 0.7, v ? 1.75 : 1.2, STEEL[1], 0.9)); }
-    void cy;
-    jobs.sort((a, b) => a[0] - b[0]); for (const j of jobs) j[1]();
-  }
-}
 
 export class Dash {
   constructor(canvas) { this.c = canvas; this.g = canvas.getContext('2d'); this.last = 0; this.heat = 0; this.sweep = 0; this.real = true; this.warm = 0; this.power = this.acc = this.vs = this.trip = this.top = this.boost = this.onFor = 0; this.km = stored(); this.saved = 0; addEventListener('pagehide', () => this.keep()); document.fonts?.load('20px Motor').catch(() => {}); new ResizeObserver(() => this.resize()).observe(canvas); }
@@ -182,7 +20,7 @@ export class Dash {
     this.c.width = r.width * d; this.c.height = r.height * d; this.g.setTransform(d, 0, 0, d, 0, 0); this.W = r.width; this.H = r.height;
     const land = r.width > r.height * 1.15; this.land = land;
     if (land) { this.R = Math.min(r.height * 0.45, r.width * 0.195); this.X = r.width / 2; this.Y = r.height * 0.56; } else { this.R = Math.min(r.width * 0.4, r.height * 0.26); this.X = r.width / 2; this.Y = r.height * 0.23 + this.R; }
-    this.view.fit(this.X, this.Y - this.R * 0.02, this.R * 1.3, this.R * 1.06);
+    this.d = d; this.view.fitCircle(this.X, this.Y, this.R * 0.83);
     // cuadro completo; en vertical, las pantallas anchas van arriba con el motor debajo
     const face = this.face = this.real ? cluster(this.e.id, r.width, r.height) || this.above(FACES[this.e.id]) : null; this.base = null;
     if (face) { // lo que no cambia se dibuja una sola vez
@@ -279,7 +117,7 @@ export class Dash {
     g.fillStyle = glow; g.beginPath(); g.arc(X, Y, R * 0.86, 0, TAU); g.fill();
     // el cigüeñal real va demasiado rápido para verlo: se muestra ralentizado
     const v = this.view; v.angle += dt * (rpm > 30 ? 160 + 900 * Math.min(1, rpm / e.redline) : 0) * Math.min(1, rpm / 500);
-    v.draw(g, v.angle % 720, s.load || 0, s.spool || 0, s.running && !s.cut ? 1 : 0);
+    v.draw(g, v.angle % 720, s.load || 0, s.spool || 0, s.running && !s.cut ? 1 : 0, this.d, s.running && (s.cut || ((s.load || 0) < 0.05 && rpm > e.redline * 0.55 && e.pops > 0.15)));
   }
   /** Gas, turbo, encendidos y marchas a los lados. */
   sides(s, scale) {

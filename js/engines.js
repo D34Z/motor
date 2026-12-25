@@ -1,6 +1,7 @@
 // Catálogo de motores.
 // fire: ángulo de encendido de cada explosión en un ciclo de 720 grados.
 // bank: línea de escape (0 o 1) por la que sale cada una.
+// cross: tramo de escape que une un lado del motor con el otro. body: peso del retumbar del bloque (1 si no se indica).
 // Longitudes en metros, par en Nm, masa en kg, inercia en kg m2, wheel = radio de rueda.
 // Relaciones de cambio y datos de fábrica aproximados; las longitudes de escape están elegidas de oído.
 
@@ -29,9 +30,11 @@ export const ENGINES = [
   { id: 's2000', group: 'Japón', name: 'Honda S2000', spec: 'F20C, 4 en línea VTEC', paint: '#ff6a5e', fire: even(4), bank: zeros(4), vtec: 6000,
     redline: 9000, torque: 208, inertia: 0.09, header: 0.55, collector: 0.55, tail: 1.3, muffler: 0.3, intakeGain: 0.9, intake: 0.27, mass: 1260,
     gears: [3.13, 2.05, 1.48, 1.16, 0.97, 0.81], final: 4.77, wheel: 0.31, pops: 0.1 },
-  { id: 'sti', group: 'Japón', name: 'Subaru Impreza WRX STI', spec: 'EJ25, bóxer 4 turbo, colectores desiguales', paint: '#4f9bff', fire: even(4), bank: zeros(4), hdr: [0.75, 1.75, 0.95, 2.05],
-    idle: 750, redline: 7000, torque: 393, inertia: 0.17, header: 0.5, collector: 0.7, tail: 1.5, muffler: 0.22, mass: 1500, rough: 1.4,
-    gears: [3.64, 2.38, 1.76, 1.35, 0.97, 0.76], final: 3.9, induction: turbo(1, 0.5, 0.7, 'vent'), pops: 0.4 },
+  { id: 'sti', group: 'Japón', name: 'Subaru Impreza WRX STI', spec: 'EJ25, bóxer 4 turbo, colectores desiguales', paint: '#4f9bff', fire: even(4), bank: zeros(4), hdr: [1, 0.8, 1.1, 0.9],
+    // encendido 1-3-2-4: dos explosiones seguidas de un lado y dos del otro, que cruza bajo el motor y llega tarde y apagado
+    cross: { side: [0, 0, 1, 1], len: 0.9, gain: 0.44, damp: 1100 }, body: 0.55,
+    idle: 750, redline: 7000, torque: 393, inertia: 0.17, header: 0.42, collector: 0.7, tail: 1.9, muffler: 0.28, mass: 1500, rough: 1.4,
+    gears: [3.64, 2.38, 1.76, 1.35, 0.97, 0.76], final: 3.9, induction: turbo(1, 0.5, 0.4, 'vent'), pops: 0.2 },
   { id: 'rx7', group: 'Japón', name: 'Mazda RX-7 FD', spec: '13B-REW, 2 rotores biturbo', paint: '#ff7a3d', fire: even(4), bank: zeros(4), rotary: true,
     idle: 900, redline: 8000, torque: 294, inertia: 0.1, header: 0.4, collector: 0.7, tail: 1.4, muffler: 0.12, mass: 1280,
     gears: [3.48, 2.02, 1.39, 1, 0.72], final: 4.1, wheel: 0.31, induction: turbo(0.8, 0.45, 0.7, 'vent', 1.15), pops: 0.6 },

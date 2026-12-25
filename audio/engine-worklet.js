@@ -161,6 +161,9 @@ class EngineSynth {
       p.tune((2 * e.header * mult * fs) / SOUND_HOT, -0.56, lp(5800));
       return p;
     });
+    // tramo que cruza por debajo del motor para llevar un lado del bóxer hasta el turbo
+    this.cross = null; this.crossLp = 0;
+    if (e.cross) { this.cross = new Pipe(); this.cross.tune(e.cross.len * fs / SOUND_HOT, -0.3, lp(2600)); this.kCross = lp(e.cross.damp || 2200); }
     this.twoBanks = e.bank.some((b) => b === 1);
     this.ex = [new Exhaust(), new Exhaust()];
     this.ex[0].tune(fs, e, 1); this.ex[1].tune(fs, e, 1.04);
@@ -218,7 +221,7 @@ class EngineSynth {
     const rpmI = rpm * (1 + slow * (0.02 * this.drift + 0.05 * this.rip));
     this.theta += rpmI * 6 / fs; if (this.theta >= 720) this.theta -= 720;
 
-    let h0 = 0, h1 = 0, suck = 0, press = 0, torque = 0;
+    let h0 = 0, h1 = 0, hx = 0, suck = 0, press = 0, torque = 0;
     const rotary = !!e.rotary;
     const evo = rotary ? 118 : 138;
     const ramp = Math.min(e.diesel ? 24 : 20 - 11 * load, 0.006 * Math.max(rpm, 300));
@@ -276,7 +279,7 @@ class EngineSynth {
         src += rng.next() * open * ((0.07 + 0.1 * load) * flow + 0.006 * (0.1 + load) * flowN);
       }
       const y = this.headers[i].run(src * 1.7);
-      if (e.bank[i]) h1 += y; else h0 += y;
+      if (this.cross && e.cross.side[i]) hx += y; else if (e.bank[i]) h1 += y; else h0 += y;
 
       if (q > 352 && q < 585 + cam * 20) {
         const s = Math.sin(Math.PI * (q - 352) / (233 + cam * 20));
@@ -285,6 +288,7 @@ class EngineSynth {
       }
       if (p < 140) { const g = this.A[i] * Math.exp(-p / 38); press += g; torque += g * Math.sin(p * Math.PI / 180); }
     }
+    if (this.cross) { this.crossLp += this.kCross * (this.cross.run(hx) - this.crossLp); h0 += this.crossLp * (e.cross.gain ?? 1); }
     this.rip *= 1 - 14 / fs * Math.max(1, rpm / 900);
 
     // turbina: absorbe parte de los pulsos
@@ -315,7 +319,7 @@ class EngineSynth {
     this.inLp += this.kIn * (it - this.inLp);
     const inl = this.inLp * (e.intakeGain ?? 0.5) * (0.35 + 0.65 * load);
     this.blk += this.kBlk * (press - this.blk); this.blk2 += this.kBlk * 0.12 * (this.blk - this.blk2);
-    const body = (this.blk - this.blk2) * (0.75 + 0.9 * slow);
+    const body = (this.blk - this.blk2) * (0.75 + 0.9 * slow) * (e.body ?? 1);
     this.tick *= this.kTick;
     let mech = this.tickBp.run(this.tick * rng.next()) * 0.05 * (0.4 + x);
     if (e.diesel) {

@@ -108,7 +108,7 @@ const put = (k, v) => { if (fields[k].textContent !== v) fields[k].textContent =
 
 const boxKind = () => (set.gearbox === 'real' ? engine.box : set.gearbox);
 function paintFace() {
-  dash.setEngine(engine, set.view !== 'engine'); $('dash').classList.toggle('real', !!dash.face); 
+  dash.setEngine(engine, set.view !== 'engine');
   document.documentElement.style.setProperty('--dim', set.night ? 0.5 : 1);
   $('engineBtn').setAttribute('aria-label', `Cambiar motor. Ahora: ${engine.name}`);
   const box = BOX_NAMES[boxKind()];
@@ -140,6 +140,7 @@ function frame() {
   const s = state;
   shown += (s.rpm - shown) * 0.45;
   dash.draw(s, shown, set.mode !== 'demo' ? set.scale : 1);
+  $('dash').classList.toggle('real', !!dash.face);
   $('dash').classList.toggle('full', !!dash.face && !dash.face.engine);
   $('dash').classList.toggle('cutting', !!s.cut);
   $('dash').classList.toggle('peak', s.running && s.rpm > engine.redline * 0.9);
@@ -275,7 +276,7 @@ $('delCar').onclick = () => {
 
 /* ---------- inicio ---------- */
 paintFace(); layoutControls(); label(); say('Elige motor y ajustes antes de ponerte en marcha'); requestAnimationFrame(frame);
-const VERSION = 19; // la misma que en sw.js
+const VERSION = 20; // la misma que en sw.js
 $('version').textContent = `Versión ${VERSION}, ${ENGINES.length} motores.`;
 const sw = isSecureContext ? navigator.serviceWorker : null;
 if (sw) {

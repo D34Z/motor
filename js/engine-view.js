@@ -18,7 +18,7 @@ const RED = '#a8281f', BLACK = '#2a2d30';
 const LOOK = {
   supra: { cover: '#6b7076' }, r34: { cover: RED }, lfa: { cover: '#8d959b', half: 36, itb: true }, s2000: { cover: RED }, sti: { cover: BLACK }, ek9: { cover: RED },
   ae86: { cover: '#8e979d', itb: true }, mx5: { cover: '#9aa2a7' }, r35: { cover: RED, half: 30 }, gt3: { cover: BLACK }, gt3992: { cover: BLACK, itb: true }, f458: { cover: RED }, aventador: { cover: BLACK, half: 30 },
-  e46: { cover: BLACK, itb: true }, e60: { cover: BLACK, itb: true }, c63: { cover: '#83898e' }, quattro: { cover: '#8b9298' }, gti: { cover: BLACK }, gtidecat: { cover: BLACK }, beetle: { cover: '#202325', air: true, pushrod: true },
+  e46: { cover: BLACK, itb: true }, e60: { cover: BLACK, itb: true }, c63: { cover: '#83898e' }, quattro: { cover: '#8b9298' }, gti: { cover: BLACK }, gtidecat: { cover: BLACK }, r32: { cover: BLACK, vr: 11 }, beetle: { cover: '#202325', air: true, pushrod: true },
   rs3: { cover: RED }, rs5: { cover: BLACK }, n54: { cover: BLACK }, b58: { cover: BLACK }, r53: { cover: '#7d858b', pushrod: true }, busso: { cover: '#7d2420', half: 30, chrome: true }, ftype: { cover: BLACK, half: 30 }, p993: { cover: BLACK, air: true },
   missions: { cover: '#8d959b' }, f40: { cover: RED }, mclf1: { cover: BLACK, half: 30, itb: true }, chiron: { cover: '#707a86' }, mustang: { cover: BLACK }, c7: { cover: RED, pushrod: true }, hellcat: { cover: '#b5471f', pushrod: true },
   must69: { cover: '#8f979c', pushrod: true, carb: true }, cobra: { cover: '#8f979c', pushrod: true, carb: true }, gt40: { cover: '#30507c', pushrod: true, itb: true }, nascar: { cover: '#7c858c', pushrod: true, carb: true },
@@ -51,14 +51,16 @@ export class EngineView {
     this.e = e; this.shape = shapeOf(e); this.angle = 0; const L = this.look = LOOK[e.id] || { cover: STEEL };
     const n = e.fire.length, two = this.shape === 'v' || this.shape === 'flat', seen = [0, 0];
     this.cyl = e.fire.map((f, i) => { const row = two ? (e.bank.some(Boolean) ? e.bank[i] : n === 4 ? i >> 1 : i % 2) : 0; return { fire: f, row, k: seen[row]++ }; });
-    this.per = Math.max(...seen); const P = this.pitch = this.per > 6 ? 0.8 : this.per > 4 ? 0.88 : 1;
+    this.per = Math.max(...seen); const P = this.pitch = L.vr ? 0.64 : this.per > 6 ? 0.8 : this.per > 4 ? 0.88 : 1;
     const half = L.half || (this.shape === 'flat' ? 86 : 44);
     for (const c of this.cyl) {
-      const s = SLOTS[this.per]; c.x = (s ? s[c.k] : c.k) * P + (c.row ? 0.4 * P : 0); c.tilt = (two ? L.twist ? L.twist[c.row] : c.row ? half : -half : 0) * RAD;
-      c.s = Math.sin(c.tilt); c.c = Math.cos(c.tilt); c.out = c.tilt < 0 ? -1 : 1;
+      const s = SLOTS[this.per]; c.x = (s ? s[c.k] : c.k) * P + (c.row ? 0.4 * P : 0); c.tilt = (two ? L.twist ? L.twist[c.row] : c.row ? half : -half : L.vr ? s[c.k] % 2 ? L.vr : -L.vr : 0) * RAD;
+      c.s = Math.sin(c.tilt); c.c = Math.cos(c.tilt); c.out = c.tilt < 0 && !L.vr ? -1 : 1;
       c.at = (d, o = 0, x = c.x) => [x, c.s * d + c.c * o, c.c * d - c.s * o];
     }
-    this.rows = [...new Set(this.cyl.map((c) => c.row))].map((r) => { const list = this.cyl.filter((c) => c.row === r).sort((a, b) => a.x - b.x); return { r, list, c: list[0], x0: list[0].x - P * 0.52, x1: list.at(-1).x + P * 0.52 }; });
+    // VR: dos filas al tresbolillo bajo una sola culata, más ancha. El ángulo se exagera un poco para que se distinga.
+    const mid = { s: 0, c: 1, out: 1, at: (d, o = 0, x = 0) => [x, o, d] }; this.hw = L.vr ? 1.4 : 1;
+    this.rows = [...new Set(this.cyl.map((c) => c.row))].map((r) => { const list = this.cyl.filter((c) => c.row === r).sort((a, b) => a.x - b.x); return { r, list, c: L.vr ? mid : list[0], x0: list[0].x - P * 0.52, x1: list.at(-1).x + P * 0.52 }; });
     this.x0 = Math.min(...this.rows.map((r) => r.x0)); this.x1 = Math.max(...this.rows.map((r) => r.x1));
     if (this.shape === 'rotary') { const q = this.rotors.at(-1); this.x0 = -0.08; this.x1 = q.x + q.w + 0.08; }
     this.cyl.sort((a, b) => a.s * 1.2 + a.x * 0.6 - b.s * 1.2 - b.x * 0.6);
@@ -122,9 +124,9 @@ export class EngineView {
     if (shape !== 'rotary') { const w = this.wall(); this.bar(g, w, x0, x0 + 0.03, DARK, { alpha: 0.75, line: 0.3 }); }
   }
   /** Contorno del bloque visto de frente. */
-  wall() { const p = [[-0.42, -0.36], [0.42, -0.36]]; for (const { c } of this.rows) for (const [d, o] of [[0.66, -0.4], [0.66, 0.4]]) p.push(c.at(d, o).slice(1)); return hull(p); }
+  wall() { const p = [[-0.42, -0.36], [0.42, -0.36]]; for (const { c } of this.rows) for (const [d, o] of [[0.66, -0.4 * this.hw], [0.66, 0.4 * this.hw]]) p.push(c.at(d, o).slice(1)); return hull(p); }
   intakeInline(g) {
-    const { c, list, x0, x1 } = this.rows[0], port = (q, d, o) => q.at(d, o);
+    const { c, list, x0, x1 } = this.rows[0], port = (q, d, o) => c.at(d, o < -0.5 ? o : o * this.hw, q.x);
     if (this.look.itb) for (const q of list) { this.tube(g, port(q, 1.5, -0.4), port(q, 1.68, -0.86), 0.13, STEEL); this.tube(g, port(q, 1.68, -0.86), port(q, 1.76, -1.06), 0.14, ALU, { r1: 0.2, cap: '#101214' }); } else {
       for (const q of list) this.hose(g, [port(q, 1.5, -0.4), port(q, 1.55, -0.7), port(q, 1.25, -1.0), port(q, 1.5, -1.02)], 0.1, ALU);
       if (this.e.induction.type === 'super') { // compresor en el costado, con su polea
@@ -154,17 +156,17 @@ export class EngineView {
   }
   /** Culata, tapa de árboles y bobinas. */
   head(g, r) {
-    const { c, x0, x1, list } = r, L = this.look, glass = this.rows.length > 1 && c.out > 0 && this.per > 1 ? this.shape === 'flat' ? 0.4 : 0.62 : 1, split = this.per === 1 ? [[x0 + 0.06, x1 - 0.06]] : [[x0, x1]];
+    const { c, x0, x1, list } = r, L = this.look, W = this.hw, glass = this.rows.length > 1 && c.out > 0 && this.per > 1 ? this.shape === 'flat' ? 0.4 : 0.62 : 1, split = this.per === 1 ? [[x0 + 0.06, x1 - 0.06]] : [[x0, x1]];
     for (const [a, b] of split) {
-      this.bankBar(g, c, [[1.37, -0.43], [1.37, 0.43], [1.6, 0.43], [1.68, 0.36], [1.68, -0.36], [1.6, -0.43]], a, b, STEEL, { edges: true, alpha: glass });
+      this.bankBar(g, c, [[1.37, -0.43 * W], [1.37, 0.43 * W], [1.6, 0.43 * W], [1.68, 0.36 * W], [1.68, -0.36 * W], [1.6, -0.43 * W]], a, b, STEEL, { edges: true, alpha: glass });
       const lobe = (o, w, h) => Array.from({ length: 9 }, (_, i) => { const t = i / 8 * Math.PI; return [1.68 + Math.sin(t) * h, o + Math.cos(t) * w]; });
       if (L.pushrod) this.bankBar(g, c, [[1.68, -0.3], [1.68, 0.3], [1.86, 0.2], [1.86, -0.2]], a + 0.05, b - 0.05, L.cover, { edges: true, alpha: glass < 0.5 ? 0.6 : 1 });
-      else for (const o of c.out > 0 ? [-0.21, 0.21] : [0.21, -0.21]) this.bankBar(g, c, lobe(o, 0.16, 0.17), a + 0.04, b - 0.04, L.cover, { alpha: glass < 0.5 ? 0.6 : 1 });
+      else for (const o of c.out > 0 ? [-0.21, 0.21] : [0.21, -0.21]) this.bankBar(g, c, lobe(o * W, 0.16, 0.17), a + 0.04, b - 0.04, L.cover, { alpha: glass < 0.5 ? 0.6 : 1 });
     }
     for (const q of list) { // bobinas o cables; al saltar la chispa se encienden
-      const o = L.pushrod ? 0.3 : 0, t = (d, x, y) => q.at(d, (o + y) * q.out, q.x + x), box = (d) => [t(d, -0.1, -0.07), t(d, 0.1, -0.07), t(d, 0.1, 0.07), t(d, -0.1, 0.07)];
+      const o = L.pushrod ? 0.3 : 0, t = (d, x, y) => c.at(d, (o + y) * q.out, q.x + x), box = (d) => [t(d, -0.1, -0.07), t(d, 0.1, -0.07), t(d, 0.1, 0.07), t(d, -0.1, 0.07)];
       this.body(g, box(1.7), box(L.pushrod ? 1.84 : 1.93), '#3b4147', { edges: true }); q.coil = box(L.pushrod ? 1.85 : 1.94).map((v) => this.p(v)); q.spot = this.p(t(1.94, 0, 0));
-      if (g && !L.pushrod) { const [u, v] = this.p(q.at(1.62, 0.43 * q.out, q.x + 0.3)); g.fillStyle = 'rgba(228,225,216,.5)'; g.beginPath(); g.arc(u, v, Math.max(1, 0.025 * this.S), 0, TAU); g.fill(); }
+      if (g && !L.pushrod) { const [u, v] = this.p(c.at(1.62, 0.43 * W * q.out, q.x + 0.3)); g.fillStyle = 'rgba(228,225,216,.5)'; g.beginPath(); g.arc(u, v, Math.max(1, 0.025 * this.S), 0, TAU); g.fill(); }
     }
   }
   /** Admisión en el valle de la V, o encima en un bóxer. */
@@ -181,7 +183,7 @@ export class EngineView {
   /** Colector de una bancada: codos, tubos, turbo o unión, silencioso y cola. */
   exhaust(g, r, far) {
     const { e, shape } = this, { list, x1 } = r, y = shape === 'flat' ? 1.42 : r.c.s ? Math.max(1.35, Math.abs(r.c.s) * 1.7 + 0.35) : 1.02, z = shape === 'flat' ? -0.82 : r.c.s ? -0.12 : -0.42, sgn = far ? -1 : 1, w = list.length > 5 ? 0.095 : 0.115, end = [x1 - 0.02, y * sgn, z];
-    const jobs = list.map((c) => { const a = c.at(1.5, 0.42 * c.out), o = c.at(1.5, 0.78 * c.out); return () => { const d = sub(o, a); this.tube(g, a, add(a, mul(unit(d), 0.06)), w * 1.5, STEEL); const h = this.hose(g, [add(a, mul(unit(d), 0.06)), o, [end[0] - 0.55 - (x1 - c.x) * 0.12, end[1], end[2] + (shape === 'flat' ? 0.1 : 0.55)], end], w, PIPE); if (h) c.pipe = h; }; }); jobs.forEach((f) => f());
+    const jobs = list.map((c) => { const a = r.c.at(1.5, 0.42 * this.hw * c.out, c.x), o = r.c.at(1.5, 0.78 * c.out, c.x); return () => { const d = sub(o, a); this.tube(g, a, add(a, mul(unit(d), 0.06)), w * 1.5, STEEL); const h = this.hose(g, [add(a, mul(unit(d), 0.06)), o, [end[0] - 0.55 - (x1 - c.x) * 0.12, end[1], end[2] + (shape === 'flat' ? 0.1 : 0.55)], end], w, PIPE); if (h) c.pipe = h; }; }); jobs.forEach((f) => f());
     const turbo = e.induction.type === 'turbo'; let x = end[0];
     if (turbo) { // caracol del turbo: turbina, eje y compresor
       const [, Y, Z] = end; this.tube(g, [x, Y, Z], [x + 0.16, Y, Z], 0.26, PIPE); this.tube(g, [x + 0.16, Y, Z], [x + 0.26, Y, Z], 0.15, STEEL); this.tube(g, [x + 0.26, Y, Z + 0.3], [x + 0.26, Y - 0.05 * sgn, Z + 0.62], 0.12, ALU);
@@ -196,7 +198,7 @@ export class EngineView {
   /** Correa y poleas en la cara delantera. */
   timing(g) {
     const X = this.x1 + 0.1, L = this.look, w = [[X, 0, 0, 0.27]]; this.pulleys = w; if (this.per === 1) { this.puck(g, X - 0.02, 0, 0, 0.34, 0.12, STEEL); w[0][0] = X + 0.05; w[0][3] = 0.3; return; }
-    if (L.pushrod || this.shape === 'flat') w.push([X, 0.42, 0.42, 0.15], [X, -0.42, 0.42, 0.17]); else for (const { c } of this.rows) for (const o of [-0.21, 0.21]) w.push([...c.at(1.66, o, X), 0.19]);
+    if (L.pushrod || this.shape === 'flat') w.push([X, 0.42, 0.42, 0.15], [X, -0.42, 0.42, 0.17]); else for (const { c } of this.rows) for (const o of [-0.21, 0.21]) w.push([...c.at(1.66, o * this.hw, X), 0.19]);
     const h = hull(w.flatMap(([, y, z, r]) => Array.from({ length: 24 }, (_, i) => [y + Math.cos(i / 24 * TAU) * (r + 0.025), z + Math.sin(i / 24 * TAU) * (r + 0.025)])));
     const b = h.map(([y, z]) => this.p([X, y, z])); if (g) { this.path(g, b); g.fillStyle = 'rgba(20,23,26,.34)'; g.fill(); g.strokeStyle = '#8f8d86'; g.lineWidth = Math.max(3, 0.075 * this.S); g.stroke(); g.strokeStyle = '#15181a'; g.lineWidth = Math.max(1.6, 0.05 * this.S); g.stroke(); this.belt = new Path2D(); b.forEach((q) => this.belt.lineTo(q[0], q[1])); this.belt.closePath(); }
     for (const [x, y, z, r] of w) this.puck(g, x, y, z, r, 0.08, r > 0.2 ? '#6b7278' : ALU); for (const q of w) q[0] += 0.045;

@@ -16,7 +16,7 @@ export class Dash {
   /** Guarda los kilómetros que marca cada coche. */
   keep() { if (!this.dirty) return; this.dirty = false; try { localStorage.setItem('motor.km', JSON.stringify(this.km)); } catch { /* modo privado */ } }
   resize() {
-    const r = this.c.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2.5); if (!r.width || !this.e) return;
+    const r = this.c.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2.5); if (!r.width || !r.height || !this.e) return;
     this.c.width = r.width * d; this.c.height = r.height * d; this.g.setTransform(d, 0, 0, d, 0, 0); this.W = r.width; this.H = r.height;
     const land = r.width > r.height * 1.15; this.land = land;
     if (land) { this.R = Math.min(r.height * 0.45, r.width * 0.195); this.X = r.width / 2; this.Y = r.height * 0.56; } else { this.R = Math.min(r.width * 0.4, r.height * 0.26); this.X = r.width / 2; this.Y = r.height * 0.23 + this.R; }

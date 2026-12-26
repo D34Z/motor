@@ -62,6 +62,25 @@ console.log('Carácter de cada caja');
   check(time('beetle', 1) > time('supra', 1) && time('supra', 1) > time('r35', 1) && time('r35', 1) > time('f458', 1) && time('f458', 1) > time('f1v8', 1), 'orden de rapidez');
 }
 
+console.log('Caja con GPS real: un dato por segundo, con ruido y retraso');
+{
+  // [km/h, m/s2, segundos manteniendo]: ciudad y carretera tranquilas
+  const legs = [[50, 1.6, 8], [25, -1.4, 2], [50, 1.2, 8], [0, -1.8, 5], [90, 1.5, 15], [60, -1.3, 3], [90, 1.2, 15], [0, -2, 4]], path = []; let v = 0, a = 0, s = 11;
+  const noise = () => { s = (s * 16807) % 2147483647; return s / 2147483647 - 0.5; };
+  for (let i = 0; i < 150; i++) path.push([0, 0]);
+  for (const [k, ac, keep] of legs) for (let held = 0; held < keep;) { const e = k / 3.6 - v; if (Math.abs(e) < 0.15) held += 0.02; const q = Math.abs(e) < 0.15 ? 0 : Math.sign(e) * Math.min(Math.abs(ac), Math.abs(e) * 0.9 + 0.15); a += Math.max(-0.06, Math.min(0.06, q - a)); v = Math.max(0, v + a * 0.02); path.push([v, a]); }
+  const k = new SpeedTracker(), feed = path.map(([, ], i) => { if (i % 50 === 0) k.gps({ speed: Math.max(0, path[Math.max(0, i - 18)][0] + noise() * 0.35), lat: 40, lon: 0, accuracy: 5, t: i / 50 }); return [k.step(i / 50), k.a]; });
+  const drive = (e, box) => { const d = new DriveModel(e); d.setBox(box); d.start(); const ev = []; let g = 0; feed.forEach(([fv, fa], i) => { d.vT = fv; d.aT = fa; for (let q = 0; q < 2; q++) d.step(0.01); if (d.gear !== g) { ev.push({ t: i / 50, from: g, to: d.gear, v: d.v * 3.6, a: path[i][1], rpm: d.sh ? d.sh.from : d.rpm }); g = d.gear; } }); return ev; };
+  let worst = 0;
+  for (const e of ENGINES) for (const box of ['real', 'manual', 'auto', 'dct', 'seq']) {
+    const ev = drive(e, box), back = ev.filter((x, i) => { const y = ev[i + 1]; return y && x.from && x.to && y.to && (x.to - x.from) * (y.to - y.from) < 0 && y.t - x.t < 3; }).length;
+    check(back <= 1, `${e.id} ${box}: duda ${back} veces`); worst = Math.max(worst, back);
+    check(!ev.some((x) => x.from > 1 && x.to === 1 && x.v > 9), `${e.id} ${box}: mete primera rodando`);
+    check(!ev.some((x) => x.from && x.to > x.from && x.a < -1), `${e.id} ${box}: sube de marcha frenando`);
+    if (box === 'real') { const up = ev.find((x) => x.from && x.to > x.from), d = new DriveModel(e); check(up.rpm < Math.max(3100, d.point(0.3)), `${e.id}: acelerando suave estira hasta ${Math.round(up.rpm)}`); if (['supra', 'b58', 'gti', 'mustang', 'r32'].includes(e.id)) console.log(' ', e.id.padEnd(10), `${ev.filter((x) => x.from && x.to).length} cambios, sube de primera a ${Math.round(up.rpm)} rpm`); }
+  }
+}
+
 console.log('Banco de pruebas a fondo');
 for (const e of ENGINES) {
   const d = new DriveModel(e); d.mode = 'demo'; d.style = 'sport'; d.start();

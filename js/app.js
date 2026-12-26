@@ -95,8 +95,8 @@ setInterval(() => {
   if (!wanted || set.mode === 'demo') return;
   const t = now(); let v = tracker.step(t);
   if (set.mode === 'commander' && com.live()) return send({ type: 'speed', v: com.speed, pedal: com.throttle });
-  if (tracker.age(t) > 25) v = 0; // sin GPS mucho tiempo: vuelve al ralentí
-  send({ type: 'speed', v });
+  let a = tracker.a; if (tracker.age(t) > 25) v = a = 0; // sin GPS mucho tiempo: vuelve al ralentí
+  send({ type: 'speed', v, a });
 }, 40);
 
 /* ---------- cuadro ---------- */
@@ -276,7 +276,7 @@ $('delCar').onclick = () => {
 
 /* ---------- inicio ---------- */
 paintFace(); layoutControls(); label(); say('Elige motor y ajustes antes de ponerte en marcha'); requestAnimationFrame(frame);
-const VERSION = 20; // la misma que en sw.js
+const VERSION = 21; // la misma que en sw.js
 $('version').textContent = `Versión ${VERSION}, ${ENGINES.length} motores.`;
 const sw = isSecureContext ? navigator.serviceWorker : null;
 if (sw) {
